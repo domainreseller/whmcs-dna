@@ -18,30 +18,11 @@ class DNARest
     use SharedApiConfigAndUtilsTrait;
 
     /**
-     * Error reporting enabled
-     */
-    private bool $errorReportingEnabled = true;
-
-    /**
-     * Minimal telemetry: reports carry only the error code and message,
-     * endpoint, timing, versions and reseller ID — no request/response data,
-     * domain, panel URL, account name or server IP (no IP lookup is made).
-     */
-    private bool $telemetryMinimal = false;
-
-    /**
      * Verify the gateway's TLS certificate. Leave on; switch off with
      * setSslVerification(false) only on a host whose CA bundle is too old to
      * validate the certificate.
      */
     private bool $sslVerify = true;
-    /**
-     * Error Reporting Will send this sentry endpoint, if errorReportingEnabled is true
-     * This request does not include sensitive informations, sensitive informations are filtered.
-     * @var string $errorReportingDsn
-     */
-    private string $errorReportingDsn  = '';
-    private string $errorReportingPath = '';
 
     /**
      * Api Service REST URL
@@ -84,7 +65,6 @@ class DNARest
     ];
 
     private string $serviceUrl          = self::URL_PROD;
-    private string $application         = "CORE";
     /** @var string sent as X-App: the integration that uses the library (lowercase) */
     private string $clientApp           = 'php';
     /** @var string sent as X-Version: the integration's version, digits and dots only */
@@ -94,7 +74,6 @@ class DNARest
     public ?array  $lastResponseHeaders = [];
     public ?array  $lastParsedResponse  = [];
     public string  $lastFunction        = '';
-    private        $startAt;
 
     private $token;
     private $tokenExpire;
@@ -119,8 +98,6 @@ class DNARest
         if($testmode){
             $this->serviceUrl = self::URL_OTE;
         }
-        $this->startAt = microtime(true);
-        $this->_setApplication(__FILE__);
 
         $this->resellerId = $resellerId;
         $this->token      = $token;
@@ -420,10 +397,6 @@ class DNARest
         $this->transportFailed = false;
         $this->lastGatewayCode = '';
 
-        // Durations are per call. Measuring from construction made every call
-        // after the first second of a long-lived client (cron, sync) look slow.
-        $this->startAt = microtime(true);
-
         $parsedResponse     = [];
         // Query strings (e.g. ?domainName=…) stay out of the operation name.
         $this->lastFunction = __FUNCTION__ . ':' . $method . ' ' . strtok((string) $endpoint, '?');
@@ -487,7 +460,6 @@ class DNARest
 
             $this->lastParsedResponse = $this->setError('CURL_' . $curlErrno, $errorMessage, $errorMessage);
             $error = new Exception($errorMessage, $curlErrno);
-            $this->sendErrorToSentryAsync($error);
             throw $error;
         }
         else {
@@ -519,8 +491,7 @@ class DNARest
 
                 // Empty body on an error status (429/502/503/504 from the
                 // gateway, connection reset) leaves $errorMessage == '' — the
-                // module then shows a blank error and Sentry records "(No error
-                // message)". Synthesise a stable, human-readable message from the
+                // module then shows a blank error. Synthesise a stable, human-readable message from the
                 // HTTP status (e.g. "HTTP 429 - Too Many Requests") so the
                 // failure is legible end to end.
                 if (trim((string) $errorMessage) === '') {
@@ -572,28 +543,7 @@ class DNARest
                 $isSuccess                = false;
             }
 
-            // Smart sampling for performance metrics. Only SUCCESSFUL calls
-            // are sampled here: a failure already ships an error event (with
-            // the same operation/duration context), so emitting a perf
-            // transaction too would double the POSTs and the Sentry ingest —
-            // and would leak telemetry for ignored errors that the error
-            // channel deliberately suppresses. Slow successful calls (>1s)
-            // are always sampled, otherwise the configured random rate.
-            if ($isSuccess && method_exists($this, 'sendPerformanceMetricsToSentry')) {
-                $duration = (microtime(true) - $this->startAt) * 1000;
-                if ($duration > 1000 || (mt_rand(1, 1000) <= self::$PERFORMANCE_SAMPLE_RATE)) {
-                    $this->sendPerformanceMetricsToSentry([
-                        'operation'       => $this->lastFunction,
-                        'duration'        => floatval($duration),
-                        'success'         => true,
-                        'timestamp'       => gmdate('Y-m-d\TH:i:s.', time()) . sprintf('%03d', round(fmod(microtime(true), 1) * 1000)) . 'Z',
-                        'start_timestamp' => gmdate('Y-m-d\TH:i:s.', (int)$this->startAt) . sprintf('%03d', round(fmod($this->startAt, 1) * 1000)) . 'Z'
-                    ]);
-                }
-            }
-
             if (!$isSuccess) {
-                $this->sendErrorToSentryAsync($error);
                 throw $error;
             }
         }
@@ -2191,7 +2141,6 @@ class DNARest
                     ]
                 ];
             } else {
-                $this->sendErrorToSentryAsync(new Exception("[DOMAIN_RENEW] " . self::$DEFAULT_ERRORS['DOMAIN_RENEW']['description']));
                 return [
                     'result' => self::$RESULT_ERROR,
                     'error'  => $this->setError("DOMAIN_RENEW")
