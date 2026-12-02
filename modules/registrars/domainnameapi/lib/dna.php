@@ -321,25 +321,6 @@ class DomainNameAPI_PHPLibrary
     public function isTrTLD($domain) { return $this->client->isTrTLD($domain); }
 
     /**
-     * Facade-level override: the trait's version of this setter, when invoked
-     * on the facade, would route through __set into a private property on the
-     * client and fail. Delegate explicitly to the underlying transport.
-     */
-    public function setErrorReportingEnabled(bool $enabled): void
-    {
-        $this->client->setErrorReportingEnabled($enabled);
-    }
-
-    /**
-     * Minimal telemetry: only error code/message, endpoint, timing, versions
-     * and reseller ID are reported.
-     */
-    public function setTelemetryMinimal(bool $minimal): void
-    {
-        $this->client->setTelemetryMinimal($minimal);
-    }
-
-    /**
      * Identify the integration that uses the library: every API request then
      * carries X-App (lowercase application name) and X-Version (its version,
      * digits and dots only). Without this call: X-App: php and the library version.
