@@ -9,7 +9,7 @@ trait SharedApiConfigAndUtilsTrait
     /**
      * Version of the library
      */
-    public static $VERSION = '4.0.7'; // Must be identical in both classes; update here if changed
+    public static $VERSION = '4.0.8'; // Must be identical in both classes; update here if changed
 
     public static $RESULT_OK      = 'OK';
     public static $RESULT_ERROR   = 'ERROR';
