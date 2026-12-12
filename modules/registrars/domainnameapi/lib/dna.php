@@ -18,15 +18,12 @@
 
 namespace DomainNameApi;
 
-require_once __DIR__ . '/SharedApiConfigAndUtilsTrait.php';
 require_once __DIR__ . '/DNARest.php';
 
 use Exception;
 
 class DomainNameAPI_PHPLibrary
 {
-    use SharedApiConfigAndUtilsTrait;
-
     /**
      * The underlying API client
      * @var DNARest|null
