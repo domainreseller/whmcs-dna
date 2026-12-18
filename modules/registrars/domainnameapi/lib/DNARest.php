@@ -16,7 +16,7 @@ class DNARest
     /**
      * Version of the library
      */
-    public static $VERSION = '4.0.9';
+    public static $VERSION = '4.0.10';
 
     public static $RESULT_OK      = 'OK';
     public static $RESULT_ERROR   = 'ERROR';
