@@ -13,7 +13,7 @@
  * a Reseller ID (UUID) and an API Key.
  *
  * @package DomainNameApi
- * @version 4.0.10
+ * @version 4.0.11
  */
 
 namespace DomainNameApi;
