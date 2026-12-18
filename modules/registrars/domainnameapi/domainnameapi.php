@@ -2,7 +2,7 @@
 /**
  * Module WHMCS-DNA
  * @package DomainNameApi
- * @version 4.0.10
+ * @version 4.0.11
  */
 
 use \WHMCS\Domain\TopLevel\ImportItem;
@@ -20,7 +20,7 @@ new DomainNameApi\Services\Language();
 
 function domainnameapi_version(): string
 {
-    return '4.0.10';
+    return '4.0.11';
 }
 
 function domainnameapi_getConfigArray($params) {
