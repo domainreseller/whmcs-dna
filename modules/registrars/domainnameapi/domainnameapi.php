@@ -1059,12 +1059,19 @@ function domainnameapi_CheckAvailability($params) {
             $searchResult->setStatus($status);
 
             if ($v['IsFee'] == '1') {
-                $searchResult->setPremiumDomain(true);
-                $searchResult->setPremiumCostPricing([
-                        'register'     => $register_price,
-                        'renew'        => $renew_price,
-                        'CurrencyCode' => 'USD',
-                    ]);
+                if ($premiumEnabled) {
+                    $searchResult->setPremiumDomain(true);
+                    $searchResult->setPremiumCostPricing([
+                            'register'     => $register_price,
+                            'renew'        => $renew_price,
+                            'CurrencyCode' => 'USD',
+                        ]);
+                } else {
+                    // Premium domains are switched off in WHMCS. WHMCS then
+                    // ignores the premium flag and would sell the name at the
+                    // standard TLD price, so offer it as unavailable instead.
+                    $searchResult->setStatus(SearchResult::STATUS_RESERVED);
+                }
             }
 
         }else{
@@ -1171,12 +1178,19 @@ function domainnameapi_GetDomainSuggestions($params) {
             $searchResult->setStatus($status);
 
             if ($v['IsFee'] == '1') {
-                $searchResult->setPremiumDomain(true);
-                $searchResult->setPremiumCostPricing([
-                        'register'     => $register_price,
-                        'renew'        => $renew_price,
-                        'CurrencyCode' => 'USD',
-                    ]);
+                if ($premiumEnabled) {
+                    $searchResult->setPremiumDomain(true);
+                    $searchResult->setPremiumCostPricing([
+                            'register'     => $register_price,
+                            'renew'        => $renew_price,
+                            'CurrencyCode' => 'USD',
+                        ]);
+                } else {
+                    // Premium domains are switched off in WHMCS. WHMCS then
+                    // ignores the premium flag and would sell the name at the
+                    // standard TLD price, so offer it as unavailable instead.
+                    $searchResult->setStatus(SearchResult::STATUS_RESERVED);
+                }
             }
 
         }else{
