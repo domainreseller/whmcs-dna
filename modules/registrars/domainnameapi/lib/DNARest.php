@@ -254,6 +254,19 @@ class DNARest
     private $transportFailed = false;
     /** @var string the gateway's own error code from the last failed request */
     private $lastGatewayCode = '';
+    /**
+     * Send API requests over IPv4 only. Set once a request rejected by the IP
+     * whitelist from an IPv6 address went through over IPv4, so the rest of the
+     * requests in this PHP process do not pay for a second attempt.
+     * @var bool
+     */
+    private static $forceIpv4 = false;
+    /**
+     * The IPv4 retry was rejected by the whitelist as well. Stop retrying for
+     * the rest of this PHP process instead of doubling every failing request.
+     * @var bool
+     */
+    private static $ipv4AlsoRejected = false;
 
     /**
      * DNARest constructor.
@@ -554,6 +567,64 @@ class DNARest
 
 
     /**
+     * Build a curl handle for one API request.
+     * @param string      $method
+     * @param string      $url     full URL, query string included
+     * @param array       $headers
+     * @param string|null $body    JSON body, or null for GET/DELETE
+     * @param bool        $ipv4    resolve the API host to IPv4 only
+     * @return resource|\CurlHandle
+     */
+    private function sendCurl($method, $url, array $headers, $body, $ipv4)
+    {
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
+        curl_setopt($ch, CURLOPT_TIMEOUT, self::$DEFAULT_TIMEOUT);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, self::$DEFAULT_CONNECT_TIMEOUT);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $this->sslVerify);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $this->sslVerify ? 2 : 0);
+        if ($ipv4 && defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+        }
+        if ($body !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+        }
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        return $ch;
+    }
+
+    /**
+     * Whether the gateway refused the request because the caller's IP is not
+     * on the reseller's API IP whitelist. The gateway answers 401, or
+     * sometimes 400 or 403, with a message such as "IP address is not
+     * whitelisted. Your request came from <ip>".
+     */
+    private function isWhitelistRejection($status, $body): bool
+    {
+        if (!in_array((int) $status, [400, 401, 403], true) || !is_string($body)) {
+            return false;
+        }
+        return stripos($body, 'whitelist') !== false;
+    }
+
+    /**
+     * Whether the request was refused by the IP whitelist and the gateway
+     * saw it coming from an IPv6 address.
+     */
+    private function isIpv6WhitelistRejection($status, $body): bool
+    {
+        if (!$this->isWhitelistRejection($status, $body)) {
+            return false;
+        }
+        if (!preg_match('/came from\s+\[?([0-9a-f:.]+)/i', $body, $m)) {
+            return false;
+        }
+        return filter_var(rtrim($m[1], '.'), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+    }
+
+    /**
      * Make API request
      * @param string $method
      * @param string $endpoint
@@ -577,15 +648,6 @@ class DNARest
         $payloadForLog     = $data;
         $this->lastRequest = ['url' => $url, 'method' => $method, 'payload' => $payloadForLog];
 
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
-        curl_setopt($ch, CURLOPT_TIMEOUT, self::$DEFAULT_TIMEOUT);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, self::$DEFAULT_CONNECT_TIMEOUT);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $this->sslVerify);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $this->sslVerify ? 2 : 0);
-
-
         $clientInfo = $this->getClientInfo();
         $headers = [
             'Content-Type: application/json',
@@ -596,19 +658,44 @@ class DNARest
             'X-Version: ' . $clientInfo['version'],
         ];
 
+        $body = null;
         if (in_array($method, ['GET', 'DELETE'])) {
             if (!empty($data)) {
                 $url .= '?' . http_build_query($data);
             }
         } else {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
+            $body = json_encode($data);
         }
 
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        $ch = $this->sendCurl($method, $url, $headers, $body, self::$forceIpv4);
+        $response_body   = curl_exec($ch);
+        $response_status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-        $response_body             = curl_exec($ch);
-        $response_status           = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        // The API only accepts whitelisted server IPs. A server with both IPv4
+        // and IPv6 often reaches the API over IPv6 while the reseller only
+        // whitelisted the IPv4 address. When the gateway rejects an IPv6
+        // address, try the same request once more over IPv4. The rejected
+        // request was never processed, so sending it again is safe.
+        if (!self::$forceIpv4 && !self::$ipv4AlsoRejected && !curl_errno($ch)
+            && $this->isIpv6WhitelistRejection($response_status, $response_body)) {
+            $retry       = $this->sendCurl($method, $url, $headers, $body, true);
+            $retryBody   = curl_exec($retry);
+            $retryStatus = curl_getinfo($retry, CURLINFO_HTTP_CODE);
+            if (!curl_errno($retry) && !$this->isWhitelistRejection($retryStatus, $retryBody)) {
+                self::$forceIpv4 = true;
+                curl_close($ch);
+                $ch              = $retry;
+                $response_body   = $retryBody;
+                $response_status = $retryStatus;
+            } else {
+                // IPv4 was rejected too (or is not reachable): keep the first
+                // answer, which names the IPv6 address the reseller has to
+                // whitelist, and do not retry again in this process.
+                self::$ipv4AlsoRejected = true;
+                curl_close($retry);
+            }
+        }
+
         $this->lastResponseHeaders = curl_getinfo($ch);
         $this->lastResponse        = json_decode($response_body, true) ?? ['raw_response' => $response_body];
 
