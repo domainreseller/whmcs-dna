@@ -16,7 +16,7 @@ class DNARest
     /**
      * Version of the library
      */
-    public static $VERSION = '4.0.11';
+    public static $VERSION = '4.0.12';
 
     public static $RESULT_OK      = 'OK';
     public static $RESULT_ERROR   = 'ERROR';
@@ -625,6 +625,16 @@ class DNARest
     }
 
     /**
+     * Whether a response body is an HTML or XML page rather than API output.
+     */
+    private function isMarkup($body): bool
+    {
+        // IIS sends its offline page with a UTF-8 byte order mark.
+        $body = ltrim(preg_replace('/^\xEF\xBB\xBF/', '', (string) $body));
+        return (bool) preg_match('/^<(?:\?xml|!doctype|!--|html|head|body)\b|^<!--/i', $body);
+    }
+
+    /**
      * Make API request
      * @param string $method
      * @param string $endpoint
@@ -745,6 +755,17 @@ class DNARest
                 if (is_string($errorCode) && $errorCode !== '' && strpos($errorCode, 'HTTP_') !== 0
                     && $errorCode !== 'CREDENTIALS') {
                     $this->lastGatewayCode = $errorCode;
+                }
+
+                // During a deployment or an outage the web server in front of
+                // the API answers with an HTML page instead of JSON. The page
+                // is not an error text: modules print the message in the panel,
+                // where the markup would be shown or rendered. Drop it here and
+                // let the status message below take over. The raw body stays
+                // available through getResponseData() for the logs.
+                if (!is_array($parsedResponse) && $this->isMarkup($response_body)) {
+                    $errorMessage = '';
+                    $errorDetails = '';
                 }
 
                 // Empty body on an error status (429/502/503/504 from the
