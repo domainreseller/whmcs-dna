@@ -1039,18 +1039,22 @@ function domainnameapi_CheckAvailability($params) {
     //$tld=str_replace(".","",$domain['tld']);
     $result = domainnameapi_availability_rows($dna->CheckAvailability([$label],$all_tlds,"1","create"));
 
-    $exchange_rates = domainnameapi_exchangerates();
-
-
     foreach ($result as $k => $v) {
         $searchResult = new SearchResult($label, '.'.$v['TLD']);
 
         $register_price = $v['Price'];
         $renew_price = $v['Price'];
 
-        if(strpos($v['TLD'],'.tr' ) !== false){
-            $register_price = $register_price / $exchange_rates['TRY'];
-            $renew_price = $renew_price / $exchange_rates['TRY'];
+        // .tr prices arrive in TRY; ask for the exchange rate only when the
+        // price is going to be used.
+        $priceKnown = true;
+        if ($v['IsFee'] == '1' && strpos($v['TLD'], '.tr') !== false) {
+            $exchange_rates = domainnameapi_exchangerates();
+            $priceKnown     = !empty($exchange_rates['TRY']);
+            if ($priceKnown) {
+                $register_price = $register_price / $exchange_rates['TRY'];
+                $renew_price    = $renew_price / $exchange_rates['TRY'];
+            }
         }
 
         if ($v['Status'] == 'available') {
@@ -1059,7 +1063,7 @@ function domainnameapi_CheckAvailability($params) {
             $searchResult->setStatus($status);
 
             if ($v['IsFee'] == '1') {
-                if ($premiumEnabled) {
+                if ($premiumEnabled && $priceKnown) {
                     $searchResult->setPremiumDomain(true);
                     $searchResult->setPremiumCostPricing([
                             'register'     => $register_price,
@@ -1070,6 +1074,7 @@ function domainnameapi_CheckAvailability($params) {
                     // Premium domains are switched off in WHMCS. WHMCS then
                     // ignores the premium flag and would sell the name at the
                     // standard TLD price, so offer it as unavailable instead.
+                    // The same goes for a name whose price cannot be converted.
                     $searchResult->setStatus(SearchResult::STATUS_RESERVED);
                 }
             }
@@ -1155,9 +1160,6 @@ function domainnameapi_GetDomainSuggestions($params) {
 
     $result = domainnameapi_availability_rows($dna->CheckAvailability($labels,$all_tlds,"1","create"));
 
-    $exchange_rates = domainnameapi_exchangerates();
-
-
     foreach ($result as $k => $v) {
         $sld = strtolower(str_replace('.' . $v['TLD'], '', $v['DomainName']));
         $searchResult = new SearchResult($sld, '.'.$v['TLD']);
@@ -1165,9 +1167,16 @@ function domainnameapi_GetDomainSuggestions($params) {
         $register_price = $v['Price'];
         $renew_price = $v['Price'];
 
-        if(strpos($v['TLD'],'.tr' ) !== false){
-            $register_price = $register_price / $exchange_rates['TRY'];
-            $renew_price = $renew_price / $exchange_rates['TRY'];
+        // .tr prices arrive in TRY; ask for the exchange rate only when the
+        // price is going to be used.
+        $priceKnown = true;
+        if ($v['IsFee'] == '1' && strpos($v['TLD'], '.tr') !== false) {
+            $exchange_rates = domainnameapi_exchangerates();
+            $priceKnown     = !empty($exchange_rates['TRY']);
+            if ($priceKnown) {
+                $register_price = $register_price / $exchange_rates['TRY'];
+                $renew_price    = $renew_price / $exchange_rates['TRY'];
+            }
         }
 
 
@@ -1178,7 +1187,7 @@ function domainnameapi_GetDomainSuggestions($params) {
             $searchResult->setStatus($status);
 
             if ($v['IsFee'] == '1') {
-                if ($premiumEnabled) {
+                if ($premiumEnabled && $priceKnown) {
                     $searchResult->setPremiumDomain(true);
                     $searchResult->setPremiumCostPricing([
                             'register'     => $register_price,
@@ -1189,6 +1198,7 @@ function domainnameapi_GetDomainSuggestions($params) {
                     // Premium domains are switched off in WHMCS. WHMCS then
                     // ignores the premium flag and would sell the name at the
                     // standard TLD price, so offer it as unavailable instead.
+                    // The same goes for a name whose price cannot be converted.
                     $searchResult->setStatus(SearchResult::STATUS_RESERVED);
                 }
             }
@@ -1225,6 +1235,9 @@ function domainnameapi_GetTldPricing($params) {
     $tldlist = $dna->GetTldList(1000);
 
     $convertable_currencies = domainnameapi_exchangerates();
+    if (!$convertable_currencies) {
+        return ['error' => 'The exchange rate service is not available. Please try again in a few minutes.'];
+    }
 
     $results = new ResultsList;
 
@@ -1728,30 +1741,35 @@ function domainnameapi_parse_cache($key,$ttl,$callback){
 }
 
 function domainnameapi_exchangerates() {
-    $rates = [];
+    try {
+        $rates = domainnameapi_parse_cache('currency_data', 1800, function () {
 
-    $rates = domainnameapi_parse_cache('currency_data', 1800, function () {
+            $url = 'https://open.er-api.com/v6/latest/USD';
+            $ch  = curl_init();
+            curl_setopt($ch, CURLOPT_URL, $url);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+            $json = curl_exec($ch);
+            curl_close($ch);
+            $data = json_decode((string) $json);
 
-        $url = 'https://open.er-api.com/v6/latest/USD';
-        $ch  = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-        $json = curl_exec($ch);
-        curl_close($ch);
-        $data = json_decode($json);
+            if (!isset($data->rates)) {
+                throw new Exception('Exchange rate service is not available.');
+            }
 
-        if (!isset($data->rates)) {
-            throw new Exception('Error: Exchange service is not available . Please Wait few minutes and try again. ');
-        }
+            return $data->rates;
+        });
+    } catch (\Exception $e) {
+        // The rate service is a third party: when it is down, keep working with
+        // the last rates we stored. Without any, callers get an empty list.
+        $row   = Capsule::table('tblconfiguration')
+                        ->where('setting', 'domainnameapi_' . md5('currency_data'))
+                        ->first();
+        $rates = !empty($row->value) ? @unserialize($row->value) : [];
+    }
 
-        return $data->rates;
-    });
-
-
-    $rates = json_decode(json_encode($rates), true);
-
-
-    return $rates;
+    return json_decode(json_encode($rates ?: []), true);
 }
 
 function domainnameapi_openai_suggestions($searchTerm, $locale, $apiKey) {
