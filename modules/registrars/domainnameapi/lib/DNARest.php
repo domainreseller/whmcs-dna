@@ -216,6 +216,7 @@ class DNARest
         2  => 'WaitingForDocument',
         3  => 'WaitingForIncomingTransfer',
         4  => 'TransferredOut',
+        5  => 'TransferRejected',
         7  => 'PendingDelete',
         8  => 'Deleted',
         9  => 'ConfirmationEmailSend',
@@ -1743,16 +1744,17 @@ class DNARest
     /**
      * Replace an entire resource-record SET (name + type) with the given values.
      *
-     * This is the operation the gateway actually models, and the one callers
-     * almost always want. Verified live (2026-08-09):
+     * How the gateway's zone endpoints behave (since 2026-09-24):
      *
-     *  - a second add for the same name+type REPLACES the first instead of
-     *    appending, so adding values one by one silently drops all but the last;
-     *  - a delete naming a single value removes the WHOLE set, not that value.
+     *  - POST adds its values to the set and keeps the ones already there. A
+     *    value the set already holds is rejected (Dna.DomainService:Zone:10001);
+     *  - PUT replaces every value of an existing set, and answers
+     *    ZoneClient:10006 / 10007 when the zone / the set does not exist;
+     *  - DELETE removes the one value it names, not the whole set.
      *
-     * So a name+type must always be written in one call carrying every value it
-     * should end up with. Pass the full list; pass an empty list to remove the
-     * set entirely.
+     * So the set is written with PUT, and with POST only when there is nothing
+     * to replace yet. Pass the full list of values; pass an empty list to
+     * remove the set entirely.
      *
      * @param string $domainName
      * @param string $name     Relative label ('' for the zone apex; '@' is rejected by the gateway)
@@ -1774,19 +1776,26 @@ class DNARest
                 return trim($v) !== '';
             }));
 
-            // No values left means "remove this set". Deleting by any single
-            // value drops the whole set, which is exactly what we want here.
+            // No values left means "remove this set".
             if (empty($contents)) {
                 return $this->deleteResourceRecordSet($domainName, $name, $type, $apply);
             }
 
-            // POST, not PUT: PUT only edits a set that already exists (a missing
-            // one answers ZoneClient:10006), while POST creates it when absent
-            // and overwrites every value when present — which is exactly the
-            // "make the set look like this" semantics we want here.
-            $body     = ['zoneStruct' => $this->buildZoneStruct($name, $type, $contents, $ttl)];
-            $endpoint = 'domains/zones?' . http_build_query(['domainName' => $domainName]);
-            $this->request('POST', $endpoint, $body);
+            $body = ['zoneStruct' => $this->buildZoneStruct($name, $type, $contents, $ttl)];
+            try {
+                $endpoint = 'domains/zones?' . http_build_query([
+                    'domainName' => $domainName,
+                    'recordName' => $this->qualifyRecordName($name, $domainName),
+                ]);
+                $this->request('PUT', $endpoint, $body);
+            } catch (Exception $e) {
+                if (!$this->isZoneRecordMissing()) {
+                    throw $e;
+                }
+                // Nothing to replace: POST creates the set (and the zone).
+                $endpoint = 'domains/zones?' . http_build_query(['domainName' => $domainName]);
+                $this->request('POST', $endpoint, $body);
+            }
 
             if ($apply) {
                 // A failed apply leaves the change staged but not live, so the
@@ -1813,43 +1822,50 @@ class DNARest
     /**
      * Remove a whole resource-record set (every value under name + type).
      *
-     * The gateway's DELETE insists on a `Record` value even though the swagger
-     * marks it optional ("Zone kaydını silmek için 'Record' parametresi
-     * gereklidir"), but any one of the set's values removes all of them — so a
-     * current value is looked up when the caller does not supply one.
+     * The gateway's DELETE removes only the value it names, so the set is read
+     * first and its values are deleted one by one.
      *
      * @param string $domainName
      * @param string $name      Relative label or the FQDN form returned by GET
      * @param string $type
      * @param bool   $apply
-     * @param string $knownValue Any current value, to save a lookup call
+     * @param string $knownValue Unused, kept for existing callers: one value is
+     *                           not enough to remove a set
      * @return array
      */
     public function deleteResourceRecordSet($domainName, $name, $type, $apply = true, $knownValue = '')
     {
         try {
-            $type  = strtoupper(trim((string) $type));
-            $value = (string) $knownValue;
+            $type = strtoupper(trim((string) $type));
+            $set  = $this->readResourceRecordSet($domainName, $name, $type);
+            if (isset($set['result'])) {
+                return $set; // error envelope from the read
+            }
+            if (empty($set['contents'])) {
+                // Nothing to remove — treat as success so callers stay idempotent.
+                return ['result' => self::$RESULT_OK, 'data' => ['Name' => $name, 'Type' => $type, 'Removed' => false]];
+            }
 
-            if ($value === '') {
-                $current = $this->getResourceRecords($domainName);
-                if (($current['result'] ?? '') !== self::$RESULT_OK) {
-                    return $current;
-                }
-                $fqdn = $this->qualifyRecordName($name, $domainName);
-                foreach ($current['data']['records'] as $rec) {
-                    if (strcasecmp($rec['Name'], $fqdn) === 0 && strcasecmp($rec['Type'], $type) === 0) {
-                        $value = (string) $rec['Content'];
-                        break;
-                    }
-                }
-                if ($value === '') {
-                    // Nothing to remove — treat as success so callers stay idempotent.
-                    return ['result' => self::$RESULT_OK, 'data' => ['Name' => $name, 'Type' => $type, 'Removed' => false]];
+            $fqdn = $this->qualifyRecordName($name, $domainName);
+            foreach ($set['contents'] as $value) {
+                $deleted = $this->deleteResourceRecord($domainName, $fqdn, $value, $type, false);
+                // A value that is already gone is what we want; go on with the rest.
+                if (($deleted['result'] ?? '') !== self::$RESULT_OK && !$this->isZoneRecordMissing()) {
+                    return $deleted;
                 }
             }
 
-            return $this->deleteResourceRecord($domainName, $this->qualifyRecordName($name, $domainName), $value, $type, $apply);
+            if ($apply) {
+                $applied = $this->applyResourceRecords($domainName);
+                if (($applied['result'] ?? '') !== self::$RESULT_OK) {
+                    return $applied;
+                }
+            }
+
+            return [
+                'result' => self::$RESULT_OK,
+                'data'   => ['Name' => $fqdn, 'Type' => $type, 'Contents' => $set['contents'], 'Removed' => true],
+            ];
         } catch (Exception $e) {
             return [
                 'result' => self::$RESULT_ERROR,
@@ -1860,11 +1876,22 @@ class DNARest
     }
 
     /**
+     * Did the last zone call fail because the zone (ZoneClient:10006) or the
+     * record (ZoneClient:10007) does not exist?
+     *
+     * @return bool
+     */
+    private function isZoneRecordMissing()
+    {
+        return in_array($this->lastGatewayCode, ['ZoneClient:10006', 'ZoneClient:10007'], true);
+    }
+
+    /**
      * Add ONE value to a resource-record set, keeping the values already there.
      *
-     * Panels (WHMCS, WISECP, …) expose DNS as a list of individual records, but
-     * the gateway replaces a whole name+type on every write — so "add a second
-     * MX" has to be read-merge-write, not a bare POST. That is what this does.
+     * Panels (WHMCS, WISECP, …) expose DNS as a list of individual records. A
+     * bare POST would fail when the value is already in the set and would reset
+     * the set's TTL, so the set is read first and written back with the value.
      * Adding a value the set already holds is a no-op, so retries are safe.
      *
      * @param string $domainName
@@ -1915,8 +1942,7 @@ class DNARest
     /**
      * Remove ONE value from a resource-record set, leaving the rest in place.
      *
-     * A bare DELETE would take the whole set with it, so the set is rewritten
-     * without the value instead — and only actually deleted when that value was
+     * The set is rewritten without the value, and deleted when that value was
      * the last one. Removing something already gone is a no-op.
      *
      * @param string $domainName
@@ -1941,9 +1967,11 @@ class DNARest
 
             $remaining = [];
             $found     = false;
+            $stored    = '';
             foreach ($set['contents'] as $existing) {
                 if (!$found && $this->sameRecordValue($type, $existing, $value)) {
-                    $found = true;
+                    $found  = true;
+                    $stored = $existing;
                     continue;
                 }
                 $remaining[] = $existing;
@@ -1957,7 +1985,8 @@ class DNARest
             }
 
             if (empty($remaining)) {
-                return $this->deleteResourceRecordSet($domainName, $name, $type, $apply, (string) $value);
+                return $this->deleteResourceRecord($domainName, $this->qualifyRecordName($name, $domainName),
+                    $stored, strtoupper(trim((string) $type)), $apply);
             }
 
             return $this->setResourceRecordSet($domainName, $name, $type, $remaining, $set['ttl'] ?: 3600, $apply);
