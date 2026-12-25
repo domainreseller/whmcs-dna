@@ -735,9 +735,9 @@ function domainnameapi_dns_normalize_content($type, $content)
 /**
  * Group flat records into resource-record SETS keyed by "host|type".
  *
- * The gateway models a zone as sets: one write per name+type carrying every
- * value. Writing values one at a time overwrites the previous one, and deleting
- * a single value removes the whole set — so the module has to think in sets too.
+ * The gateway stores a zone as sets: one name+type holding one or more values.
+ * The module compares and writes whole sets, so a changed or removed value does
+ * not stay behind next to the new one.
  */
 function domainnameapi_dns_group_sets($records, $domain)
 {
@@ -760,6 +760,27 @@ function domainnameapi_dns_group_sets($records, $domain)
         $sets[$key]['contents'][] = (string) $rec["Content"];
     }
     return $sets;
+}
+
+/**
+ * Collect the values the module hides from the customer (see
+ * domainnameapi_dns_is_system_record) from the sets it does write, keyed by
+ * "host|type". Writing a set replaces all of its values, so these have to be
+ * sent along or the write would remove them.
+ */
+function domainnameapi_dns_system_values($records, $domain)
+{
+    $values = [];
+    foreach ($records as $rec) {
+        $type = strtoupper($rec["Type"]);
+        if (!in_array($type, domainnameapi_dns_managed_types(), true)
+            || !domainnameapi_dns_is_system_record($type, $rec["Content"])) {
+            continue;
+        }
+        $key            = strtolower(domainnameapi_dns_relative_host($rec["Name"], $domain)) . '|' . $type;
+        $values[$key][] = (string) $rec["Content"];
+    }
+    return $values;
 }
 
 function domainnameapi_GetDNS($params)
@@ -840,6 +861,7 @@ function domainnameapi_SaveDNS($params)
     }
 
     $existing = domainnameapi_dns_group_sets($current["data"]["records"], $domain);
+    $system   = domainnameapi_dns_system_values($current["data"]["records"], $domain);
 
     // Desired state from the WHMCS DNS form, grouped into sets the same way.
     $desired     = [];
@@ -886,9 +908,19 @@ function domainnameapi_SaveDNS($params)
     $error   = null;
     $touched = false;
 
-    // Write every set whose values changed. One call per set carrying ALL of
-    // its values — the gateway replaces the set, so a per-value loop here would
-    // keep only the last value written.
+    // The module log records only the LAST call, and the calls that follow a
+    // failed one would bury it. Keep the exchange that belongs to $error.
+    $zoneRequest  = null;
+    $zoneResponse = null;
+    $fail         = function ($res) use ($dna, &$error, &$zoneRequest, &$zoneResponse) {
+        $error        = $res["error"];
+        $zoneRequest  = $dna->getRequestData();
+        $zoneResponse = $dna->getResponseData();
+    };
+
+    // Write every set whose values changed, with ALL the values it should hold:
+    // SetResourceRecordSet() replaces the set. System values go first, because
+    // the gateway looks for its verification record at the head of the set.
     foreach ($desired as $key => $set) {
         $want = array_map(function ($c) use ($set) {
             return domainnameapi_dns_normalize_content($set['type'], $c);
@@ -911,22 +943,28 @@ function domainnameapi_SaveDNS($params)
         // so a fixed default would silently reset it on every save.
         $ttl = isset($existing[$key]) && $existing[$key]['ttl'] > 0 ? $existing[$key]['ttl'] : 3600;
 
-        $res     = $dna->SetResourceRecordSet($domain, $set['host'], $set['type'], $set['contents'], $ttl, false);
-        $touched = true;
+        $contents = array_merge($system[$key] ?? [], $set['contents']);
+        $res      = $dna->SetResourceRecordSet($domain, $set['host'], $set['type'], $contents, $ttl, false);
+        $touched  = true;
         if ($res["result"] != "OK") {
-            $error = $res["error"];
+            $fail($res);
         }
     }
 
-    // Remove sets the customer deleted entirely.
+    // Remove sets the customer deleted entirely, except for system values.
     foreach ($existing as $key => $set) {
         if (isset($desired[$key])) {
             continue;
         }
-        $res     = $dna->DeleteResourceRecordSet($domain, $set['host'], $set['type'], false, $set['contents'][0]);
+        if (isset($system[$key])) {
+            $ttl = $set['ttl'] > 0 ? $set['ttl'] : 3600;
+            $res = $dna->SetResourceRecordSet($domain, $set['host'], $set['type'], $system[$key], $ttl, false);
+        } else {
+            $res = $dna->DeleteResourceRecordSet($domain, $set['host'], $set['type'], false);
+        }
         $touched = true;
         if ($res["result"] != "OK") {
-            $error = $res["error"];
+            $fail($res);
         }
     }
 
@@ -934,15 +972,16 @@ function domainnameapi_SaveDNS($params)
     if ($touched) {
         $apply = $dna->ApplyResourceRecords($domain);
         if ($apply["result"] != "OK") {
-            $error = $apply["error"];
+            $fail($apply);
         }
     }
 
-    // The module log records only the LAST call, and the forwarding work below
-    // would otherwise bury the zone request that actually failed. Keep the zone
-    // exchange for the log before moving on.
-    $zoneRequest  = $dna->getRequestData();
-    $zoneResponse = $dna->getResponseData();
+    // Nothing failed: log the last zone call, before the forwarding work below
+    // replaces it.
+    if (!$error) {
+        $zoneRequest  = $dna->getRequestData();
+        $zoneResponse = $dna->getResponseData();
+    }
 
     // Forwarding is a separate service, applied after the zone work.
     $currentFwd = $dna->GetForwarding($domain);
@@ -955,17 +994,13 @@ function domainnameapi_SaveDNS($params)
             if (!$same) {
                 $res = $dna->SetForwarding($domain, $forward['address'], $forward['type']);
                 if ($res["result"] != "OK") {
-                    $error        = $res["error"];
-                    $zoneRequest  = $dna->getRequestData();
-                    $zoneResponse = $dna->getResponseData();
+                    $fail($res);
                 }
             }
         } elseif ($isOn) {
             $res = $dna->DeleteForwarding($domain);
             if ($res["result"] != "OK") {
-                $error        = $res["error"];
-                $zoneRequest  = $dna->getRequestData();
-                $zoneResponse = $dna->getResponseData();
+                $fail($res);
             }
         }
     }
@@ -1423,10 +1458,16 @@ function domainnameapi_TransferSync($params) {
                 $values['failed']=true;
                 $values['reason']='Domain is ' . $result2["data"]["Status"];
             }
-            if ($result2["data"]["Status"] == "TransferCancelledFromClient") {
-                $values['completed']=true;
-                $values['failed']=false;
-                $values['reason']='Transfer Cancelled From Client';
+            // A transfer the other registrar rejected ends as TransferRejected; one
+            // the client cancelled ends as Deleted (handled above).
+            // TransferCancelledFromClient is not a status of the REST API, but it
+            // must never count as a completed transfer.
+            if (in_array($result2["data"]["Status"],['TransferRejected','TransferCancelledFromClient'])) {
+                $values['completed']=false;
+                $values['failed']=true;
+                $values['reason']=$result2["data"]["Status"] == 'TransferRejected'
+                    ? 'Transfer Rejected'
+                    : 'Transfer Cancelled From Client';
             }
 
         } else {
