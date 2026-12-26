@@ -18,7 +18,7 @@ if (!defined("WHMCS")) {
 require_once __DIR__ . '/lib/Services/Language.php';
 new DomainNameApi\Services\Language();
 
-function domainnameapi_version(): string
+function domainnameapi_version()
 {
     return '4.0.13';
 }
@@ -67,7 +67,7 @@ function domainnameapi_getConfigArray($params) {
                      $errParts   = [];
                      if (!empty($err['Code']))    { $errParts[] = "Code: <b>{$err['Code']}</b>"; }
                      if (!empty($err['Message'])) { $errParts[] = "Message: <b>{$err['Message']}</b>"; }
-                     if (!empty($err['Details']) && $err['Details'] !== ($err['Message'] ?? '')) {
+                     if (!empty($err['Details']) && $err['Details'] !== (isset($err['Message']) ? $err['Message'] : '')) {
                          $errParts[] = "Details: {$err['Details']}";
                      }
                      if ($errParts) {
@@ -301,7 +301,7 @@ function domainnameapi_SaveRegistrarLock($params) {
     // registrar's current state and flipping it — as this did — turns the save
     // into a toggle: saving the form without changing the switch reverses the
     // lock, and a stale panel does the exact opposite of what was requested.
-    $wanted = strtolower(trim((string) ($params["lockenabled"] ?? '')));
+    $wanted = strtolower(trim((string) (isset($params["lockenabled"]) ? $params["lockenabled"] : '')));
     $lock   = ($wanted === 'locked' || $wanted === '1' || $wanted === 'true' || $wanted === 'on');
 
     $result = $lock
@@ -383,7 +383,9 @@ function domainnameapi_RegisterDomain($params) {
         // Privacy Protection enabled
         $privacyProtection,
         //Adddionalattributes
-        $addionalfields
+        $addionalfields,
+        // Trustee service, only for TLDs that require it
+        domainnameapi_trustee_required($dna, $params)
     );
 
     if($result["result"] == "OK") {
@@ -409,7 +411,7 @@ function domainnameapi_TransferDomain($params) {
     $values=[];
 
     // Process request
-    $result = $dna->Transfer($params["sld"].".".$params["tld"], $params["transfersecret"],$params['regperiod']);
+    $result = $dna->Transfer($params["sld"].".".$params["tld"], $params["transfersecret"],$params['regperiod'], [], domainnameapi_trustee_required($dna, $params));
 
     if($result["result"] == "OK") {
        $values = ["success" => true];
@@ -868,8 +870,8 @@ function domainnameapi_SaveDNS($params)
     $forward     = null;
     $unsupported = [];
     foreach ((array) $params["dnsrecords"] as $rec) {
-        $type = strtoupper(trim($rec["type"] ?? ''));
-        $addr = trim($rec["address"] ?? '');
+        $type = strtoupper(trim(isset($rec["type"]) ? $rec["type"] : ''));
+        $addr = trim(isset($rec["address"]) ? $rec["address"] : '');
         if ($type === '' || $addr === '') {
             continue;
         }
@@ -886,7 +888,7 @@ function domainnameapi_SaveDNS($params)
             continue;
         }
 
-        $host    = trim($rec["hostname"] ?? '');
+        $host    = trim(isset($rec["hostname"]) ? $rec["hostname"] : '');
         $host    = ($host === '@') ? '' : $host;
         $content = $addr;
         if ($type === 'MX' && isset($rec["priority"]) && $rec["priority"] !== '' && strtoupper($rec["priority"]) !== 'N/A') {
@@ -943,7 +945,7 @@ function domainnameapi_SaveDNS($params)
         // so a fixed default would silently reset it on every save.
         $ttl = isset($existing[$key]) && $existing[$key]['ttl'] > 0 ? $existing[$key]['ttl'] : 3600;
 
-        $contents = array_merge($system[$key] ?? [], $set['contents']);
+        $contents = array_merge(isset($system[$key]) ? $system[$key] : [], $set['contents']);
         $res      = $dna->SetResourceRecordSet($domain, $set['host'], $set['type'], $contents, $ttl, false);
         $touched  = true;
         if ($res["result"] != "OK") {
@@ -1040,8 +1042,8 @@ function domainnameapi_availability_rows($result) {
     }
 
     $error   = (is_array($result) && isset($result['error']) && is_array($result['error'])) ? $result['error'] : [];
-    $message = trim((string) ($error['Message'] ?? ''));
-    $details = trim((string) ($error['Details'] ?? ''));
+    $message = trim((string) (isset($error['Message']) ? $error['Message'] : ''));
+    $details = trim((string) (isset($error['Details']) ? $error['Details'] : ''));
     if ($details !== '' && $details !== $message) {
         $message = trim($message . ' - ' . $details, ' -');
     }
@@ -1256,6 +1258,63 @@ function domainnameapi_GetDomainSuggestions($params) {
     return $results;
 }
 
+/**
+ * Whether the TLD of the order can only be sold with the trustee service
+ * (currently .ru and .su). The API rejects a registration or transfer on these
+ * TLDs without it. TLDs where the service is optional return false.
+ *
+ * When the TLD list cannot be read, false is returned and the API decides.
+ */
+function domainnameapi_trustee_required($dna, $params) {
+    try {
+        $required = domainnameapi_parse_cache('trustee_required_tlds'.$params["API_TestMode"], 3600, function () use ($dna) {
+            $tldlist = $dna->GetTldList(1000);
+
+            if ($tldlist['result'] != 'OK' || empty($tldlist['data'])) {
+                return ['__dna_nocache' => []];
+            }
+
+            $tlds = [];
+            foreach ($tldlist['data'] as $extension) {
+                if (!empty($extension['trusteerequired'])) {
+                    $tlds[] = strtolower(trim($extension['tld'], " ."));
+                }
+            }
+            return $tlds;
+        });
+    } catch (\Exception $e) {
+        $required = [];
+    }
+
+    return in_array(strtolower(trim($params["tld"], " .")), (array) $required, true);
+}
+
+/**
+ * One year trustee fee of a TLD that requires the trustee service, in $currency.
+ * The API charges it on top of the registration, renewal and transfer price.
+ * Returns 0 for every other TLD, including those where the service is optional,
+ * and null when the fee cannot be converted to $currency.
+ */
+function domainnameapi_trustee_fee($extension, $currency, $rates) {
+    if (empty($extension['trusteerequired']) || empty($extension['pricing']['trustee'])) {
+        return 0;
+    }
+
+    // The API multiplies the shortest term's price when a term is not listed.
+    // The list is sorted by term, so the first price is the right one for a year.
+    $fee          = (float) reset($extension['pricing']['trustee']);
+    $fee_currency = $extension['currencies']['trustee'] == 'TL' ? 'TRY' : $extension['currencies']['trustee'];
+
+    if ($fee_currency == $currency) {
+        return $fee;
+    }
+    if (empty($rates[$fee_currency]) || empty($rates[$currency])) {
+        return null;
+    }
+
+    return $fee * $rates[$currency] / $rates[$fee_currency];
+}
+
 function domainnameapi_GetTldPricing($params) {
     // Perform API call to retrieve extension information
     // A connection error should return a simple array with error key and message
@@ -1289,6 +1348,19 @@ function domainnameapi_GetTldPricing($params) {
                     $current_currency='TRY';
                 }
 
+                // WHMCS has no separate price for the trustee service, so where it
+                // is mandatory its fee is part of the price the reseller pays.
+                $trustee_fee = domainnameapi_trustee_fee($extension, $current_currency, $convertable_currencies);
+                if ($trustee_fee === null) {
+                    // An import without the fee would sell the domain at a loss.
+                    continue;
+                }
+                if ($trustee_fee > 0) {
+                    // A price of 0 means the operation is not sold: leave it alone.
+                    $price_registration = $price_registration > 0 ? round($price_registration + $trustee_fee, 4) : $price_registration;
+                    $price_renew        = $price_renew > 0 ? round($price_renew + $trustee_fee, 4) : $price_renew;
+                    $price_transfer     = $price_transfer > 0 ? round($price_transfer + $trustee_fee, 4) : $price_transfer;
+                }
 
                 if (in_array($params["basecurrency"],array_keys($convertable_currencies) )) {
 
@@ -1649,20 +1721,20 @@ function domainnameapi_parse_contact($params) {
 function domainnameapi_parse_clientinfo($params) {
 
 
-    $firstname   = $params["First Name"] ?? $params["firstname"];
-    $lastname    = $params["Last Name"] ?? $params["lastname"];
-    $compantname = $params["Company Name"] ?? $params["companyname"];
-    $email       = $params["Email"] ?? $params["email"];
-    $address1    = $params["Address 1"] ?? $params["address1"];
-    $address2    = $params["Address 2"] ?? $params["address2"];
-    $city        = $params["City"] ?? $params["city"];
-    $country     = $params["Country"] ?? $params["countrycode"];
-    $fax         = $params["Fax"] ?? $params["phonenumber"];
-    $faxcc       = $params["Fax Country Code"] ?? $params["phonecc"];
-    $phonecc     = $params["Phone Country Code"] ?? $params["phonecc"];
-    $phone       = $params["Phone"] ?? $params["phonenumber"];
-    $postcode    = $params["ZIP Code"] ?? $params["postcode"];
-    $state       = $params["State"] ?? $params["state"];
+    $firstname   = isset($params["First Name"]) ? $params["First Name"] : $params["firstname"];
+    $lastname    = isset($params["Last Name"]) ? $params["Last Name"] : $params["lastname"];
+    $compantname = isset($params["Company Name"]) ? $params["Company Name"] : $params["companyname"];
+    $email       = isset($params["Email"]) ? $params["Email"] : $params["email"];
+    $address1    = isset($params["Address 1"]) ? $params["Address 1"] : $params["address1"];
+    $address2    = isset($params["Address 2"]) ? $params["Address 2"] : $params["address2"];
+    $city        = isset($params["City"]) ? $params["City"] : $params["city"];
+    $country     = isset($params["Country"]) ? $params["Country"] : $params["countrycode"];
+    $fax         = isset($params["Fax"]) ? $params["Fax"] : $params["phonenumber"];
+    $faxcc       = isset($params["Fax Country Code"]) ? $params["Fax Country Code"] : $params["phonecc"];
+    $phonecc     = isset($params["Phone Country Code"]) ? $params["Phone Country Code"] : $params["phonecc"];
+    $phone       = isset($params["Phone"]) ? $params["Phone"] : $params["phonenumber"];
+    $postcode    = isset($params["ZIP Code"]) ? $params["ZIP Code"] : $params["postcode"];
+    $state       = isset($params["State"]) ? $params["State"] : $params["state"];
 
 
 
@@ -1851,7 +1923,7 @@ function domainnameapi_openai_suggestions($searchTerm, $locale, $apiKey) {
             }
 
             $decoded = json_decode($response, true);
-            $content = $decoded['choices'][0]['message']['content'] ?? '';
+            $content = isset($decoded['choices'][0]['message']['content']) ? $decoded['choices'][0]['message']['content'] : '';
 
             $suggestions = json_decode(trim($content), true);
 

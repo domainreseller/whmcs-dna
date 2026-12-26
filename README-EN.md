@@ -21,7 +21,7 @@
 ### Minimum Requirements
 
 - WHMCS 7.8 or higher 
-- PHP7.4 or higher (Recommended 8.1) 
+- PHP5.6 or higher (Recommended 8.1) 
 - Customer T.C. Customfields containing identity information / Tax Number / Tax Office information. (Optional)
 
 ## Setup 
@@ -97,6 +97,7 @@ For more information : <a href="https://docs.whmcs.com/Domain_Pricing">Whmcs Dom
 
 - Go to Registrar TLD Sync from Utilities section. Select "DomainNameApi" from the screen that comes up, wait a bit.
 - On the next screen, all tlds in our system are cross-compared with all tlds on whmcs, profit margin and loss are calculated and displayed in bulk, allowing import.
+- Where the trustee service is mandatory (currently .ru and .su), the imported registration, renewal and transfer prices include the trustee fee, and the module orders the service with every registration and transfer. Prices of TLDs where the service is optional do not change.
 For more information : <a href="https://docs.whmcs.com/Registrar_TLD_Sync">Whmcs TLD Sync</a>
 
 

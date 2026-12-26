@@ -21,7 +21,7 @@
 ### Mindestanforderungen
 
 - WHMCS 7.8 oder höher
-- PHP7.4 oder höher (empfohlen: 8.1)
+- PHP5.6 oder höher (empfohlen: 8.1)
 - Kundenspezifische Felder für türkische T.C. mit Identitätsinformationen / Steuernummer / Steuerbüroinformationen (optional)
 
 ## Setup
