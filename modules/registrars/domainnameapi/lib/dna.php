@@ -268,9 +268,10 @@ class DomainNameAPI_PHPLibrary
     public function saveContacts($domainName, $contacts) { return $this->client->saveContacts($domainName, $contacts); }
 
     /**
+     * $contacts is accepted but not sent, as before.
      * @see DNARest::transfer()
      */
-    public function transfer($domainName, $eppCode, $period) { return $this->client->transfer($domainName, $eppCode, $period); }
+    public function transfer($domainName, $eppCode, $period, $contacts = [], $useTrusteeContact = false) { return $this->client->transfer($domainName, $eppCode, $period, [], $useTrusteeContact); }
 
     /**
      * @see DNARest::renew()
@@ -280,7 +281,7 @@ class DomainNameAPI_PHPLibrary
     /**
      * @see DNARest::registerWithContactInfo()
      */
-    public function registerWithContactInfo($domainName, $period, $contacts, $nameServers = [], $eppLock = true, $privacyLock = false, $addionalAttributes = []) { return $this->client->registerWithContactInfo($domainName, $period, $contacts, $nameServers, $eppLock, $privacyLock, $addionalAttributes); }
+    public function registerWithContactInfo($domainName, $period, $contacts, $nameServers = [], $eppLock = true, $privacyLock = false, $addionalAttributes = [], $useTrusteeContact = false) { return $this->client->registerWithContactInfo($domainName, $period, $contacts, $nameServers, $eppLock, $privacyLock, $addionalAttributes, $useTrusteeContact); }
 
     /**
      * @see DNARest::modifyPrivacyProtectionStatus()

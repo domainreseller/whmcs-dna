@@ -383,7 +383,9 @@ function domainnameapi_RegisterDomain($params) {
         // Privacy Protection enabled
         $privacyProtection,
         //Adddionalattributes
-        $addionalfields
+        $addionalfields,
+        // Trustee service, only for TLDs that require it
+        domainnameapi_trustee_required($dna, $params)
     );
 
     if($result["result"] == "OK") {
@@ -409,7 +411,7 @@ function domainnameapi_TransferDomain($params) {
     $values=[];
 
     // Process request
-    $result = $dna->Transfer($params["sld"].".".$params["tld"], $params["transfersecret"],$params['regperiod']);
+    $result = $dna->Transfer($params["sld"].".".$params["tld"], $params["transfersecret"],$params['regperiod'], [], domainnameapi_trustee_required($dna, $params));
 
     if($result["result"] == "OK") {
        $values = ["success" => true];
@@ -1256,6 +1258,63 @@ function domainnameapi_GetDomainSuggestions($params) {
     return $results;
 }
 
+/**
+ * Whether the TLD of the order can only be sold with the trustee service
+ * (currently .ru and .su). The API rejects a registration or transfer on these
+ * TLDs without it. TLDs where the service is optional return false.
+ *
+ * When the TLD list cannot be read, false is returned and the API decides.
+ */
+function domainnameapi_trustee_required($dna, $params) {
+    try {
+        $required = domainnameapi_parse_cache('trustee_required_tlds'.$params["API_TestMode"], 3600, function () use ($dna) {
+            $tldlist = $dna->GetTldList(1000);
+
+            if ($tldlist['result'] != 'OK' || empty($tldlist['data'])) {
+                return ['__dna_nocache' => []];
+            }
+
+            $tlds = [];
+            foreach ($tldlist['data'] as $extension) {
+                if (!empty($extension['trusteerequired'])) {
+                    $tlds[] = strtolower(trim($extension['tld'], " ."));
+                }
+            }
+            return $tlds;
+        });
+    } catch (\Exception $e) {
+        $required = [];
+    }
+
+    return in_array(strtolower(trim($params["tld"], " .")), (array) $required, true);
+}
+
+/**
+ * One year trustee fee of a TLD that requires the trustee service, in $currency.
+ * The API charges it on top of the registration, renewal and transfer price.
+ * Returns 0 for every other TLD, including those where the service is optional,
+ * and null when the fee cannot be converted to $currency.
+ */
+function domainnameapi_trustee_fee($extension, $currency, $rates) {
+    if (empty($extension['trusteerequired']) || empty($extension['pricing']['trustee'])) {
+        return 0;
+    }
+
+    // The API multiplies the shortest term's price when a term is not listed.
+    // The list is sorted by term, so the first price is the right one for a year.
+    $fee          = (float) reset($extension['pricing']['trustee']);
+    $fee_currency = $extension['currencies']['trustee'] == 'TL' ? 'TRY' : $extension['currencies']['trustee'];
+
+    if ($fee_currency == $currency) {
+        return $fee;
+    }
+    if (empty($rates[$fee_currency]) || empty($rates[$currency])) {
+        return null;
+    }
+
+    return $fee * $rates[$currency] / $rates[$fee_currency];
+}
+
 function domainnameapi_GetTldPricing($params) {
     // Perform API call to retrieve extension information
     // A connection error should return a simple array with error key and message
@@ -1289,6 +1348,19 @@ function domainnameapi_GetTldPricing($params) {
                     $current_currency='TRY';
                 }
 
+                // WHMCS has no separate price for the trustee service, so where it
+                // is mandatory its fee is part of the price the reseller pays.
+                $trustee_fee = domainnameapi_trustee_fee($extension, $current_currency, $convertable_currencies);
+                if ($trustee_fee === null) {
+                    // An import without the fee would sell the domain at a loss.
+                    continue;
+                }
+                if ($trustee_fee > 0) {
+                    // A price of 0 means the operation is not sold: leave it alone.
+                    $price_registration = $price_registration > 0 ? round($price_registration + $trustee_fee, 4) : $price_registration;
+                    $price_renew        = $price_renew > 0 ? round($price_renew + $trustee_fee, 4) : $price_renew;
+                    $price_transfer     = $price_transfer > 0 ? round($price_transfer + $trustee_fee, 4) : $price_transfer;
+                }
 
                 if (in_array($params["basecurrency"],array_keys($convertable_currencies) )) {
 

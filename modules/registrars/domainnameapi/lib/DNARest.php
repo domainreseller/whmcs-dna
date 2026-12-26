@@ -1123,8 +1123,14 @@ class DNARest
                             'transfer'  => 'transfer',
                             'restore'   => 'restore',
                             'refund'    => 'refund',
-                            'backorder' => 'backorder'
+                            'backorder' => 'backorder',
+                            'trustee'   => 'trustee'
                         ];
+                        // An empty trustee list means "no trustee price". Drop it,
+                        // or it would be read as a price of 0.
+                        if (empty($tld['prices'][0]['trustee'])) {
+                            unset($priceTypes['trustee']);
+                        }
                         foreach ($priceTypes as $apiType => $outType) {
                             if (isset($tld['prices'][0][$apiType])) {
                                 $apiValue = $tld['prices'][0][$apiType];
@@ -1168,6 +1174,10 @@ class DNARest
                         'tld'        => $tld['name'],
                         'pricing'    => $pricing,
                         'currencies' => $currencies,
+                        // pricing.trustee is charged on top of the domain price
+                        // when the domain uses the trustee service.
+                        'trusteesupported' => (bool) ($tld['isSupportTrustee'] ?? false),
+                        'trusteerequired'  => (bool) ($tld['isTrusteeRequired'] ?? false),
                     ];
                 }
             }
@@ -2396,9 +2406,10 @@ class DNARest
      * @param string $eppCode
      * @param int $period
      * @param array $contacts
+     * @param bool $useTrusteeContact Use the trustee service (charged on top of the domain price)
      * @return array
      */
-    public function transfer($domainName, $eppCode, $period, $contacts = [])
+    public function transfer($domainName, $eppCode, $period, $contacts = [], $useTrusteeContact = false)
     {
         try {
             $payloadContacts = [];
@@ -2414,6 +2425,9 @@ class DNARest
                 'period'     => $period,
                 'contacts'   => $payloadContacts
             ];
+            if ($useTrusteeContact) {
+                $payload['useTrusteeContact'] = true;
+            }
 
             $response = $this->request('POST', 'domains/transfer', $payload);
             if ($failed = $this->operationFailure($response, 'TRANSFER_DOMAIN')) {
@@ -2476,6 +2490,9 @@ class DNARest
      * @param bool $eppLock
      * @param bool $privacyLock
      * @param array $additionalAttributes
+     * @param bool $useTrusteeContact Use the trustee service (charged on top of the
+     *        domain price). The API then replaces the contacts and the additional
+     *        attributes with the trustee's own.
      * @return array
      */
     public function registerWithContactInfo(
@@ -2485,7 +2502,8 @@ class DNARest
         $nameServers = [],
         $eppLock = true,
         $privacyLock = false,
-        $additionalAttributes = []
+        $additionalAttributes = [],
+        $useTrusteeContact = false
     ) {
         try {
             $payloadContacts = [];
@@ -2533,6 +2551,9 @@ class DNARest
                     ? new \stdClass()
                     : (object) $additionalAttributes,
             ];
+            if ($useTrusteeContact) {
+                $payload['useTrusteeContact'] = true;
+            }
 
             $response = $this->request('POST', 'domains/register-with-contacts', $payload);
             if ($failed = $this->operationFailure($response, 'REGISTER_DOMAIN')) {

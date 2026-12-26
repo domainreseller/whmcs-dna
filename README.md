@@ -96,6 +96,7 @@ Daha fazla bilgi için: <a href="https://docs.whmcs.com/Domain_Pricing">Whmcs Al
 
 - Araçlar bölümünden Alan Adı Kaydedici TLD Senkronizasyonuna gidin. Açılan ekrandan "DomainNameApi" seçeneğini seçin ve biraz bekleyin.
 - Sonraki ekranda, sistemdeki tüm TLD'ler, whmcs'deki tüm TLD'lerle karşılaştırılır, kar marjı ve zarar hesaplanır ve toplu olarak görüntülenir, böylece ithalat yapmanıza olanak sağlanır.
+- Vekillik (trustee) hizmetinin zorunlu olduğu uzantılarda (şu anda .ru ve .su) aktarılan kayıt, yenileme ve transfer fiyatına vekillik ücreti dahildir; modül her kayıt ve transferde bu hizmeti ister. Hizmetin isteğe bağlı olduğu uzantıların fiyatı değişmez.
 Daha fazla bilgi için: <a href="https://docs.whmcs.com/Registrar_TLD_Sync">Whmcs TLD Senkronizasyonu</a>
 
 
