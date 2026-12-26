@@ -28,7 +28,7 @@ class DomainNameAPI_PHPLibrary
      * The underlying API client
      * @var DNARest|null
      */
-    private ?DNARest $client = null;
+    private $client = null;
 
     /**
      * DomainNameAPI_PHPLibrary constructor.
@@ -268,9 +268,10 @@ class DomainNameAPI_PHPLibrary
     public function saveContacts($domainName, $contacts) { return $this->client->saveContacts($domainName, $contacts); }
 
     /**
+     * $contacts is accepted but not sent, as before.
      * @see DNARest::transfer()
      */
-    public function transfer($domainName, $eppCode, $period) { return $this->client->transfer($domainName, $eppCode, $period); }
+    public function transfer($domainName, $eppCode, $period, $contacts = [], $useTrusteeContact = false) { return $this->client->transfer($domainName, $eppCode, $period, [], $useTrusteeContact); }
 
     /**
      * @see DNARest::renew()
@@ -280,7 +281,7 @@ class DomainNameAPI_PHPLibrary
     /**
      * @see DNARest::registerWithContactInfo()
      */
-    public function registerWithContactInfo($domainName, $period, $contacts, $nameServers = [], $eppLock = true, $privacyLock = false, $addionalAttributes = []) { return $this->client->registerWithContactInfo($domainName, $period, $contacts, $nameServers, $eppLock, $privacyLock, $addionalAttributes); }
+    public function registerWithContactInfo($domainName, $period, $contacts, $nameServers = [], $eppLock = true, $privacyLock = false, $addionalAttributes = [], $useTrusteeContact = false) { return $this->client->registerWithContactInfo($domainName, $period, $contacts, $nameServers, $eppLock, $privacyLock, $addionalAttributes, $useTrusteeContact); }
 
     /**
      * @see DNARest::modifyPrivacyProtectionStatus()
@@ -324,7 +325,7 @@ class DomainNameAPI_PHPLibrary
      *
      * Example: $api->setClientInfo('wisecp', '2.0.20');
      */
-    public function setClientInfo(string $app, string $version = '')
+    public function setClientInfo($app, $version = '')
     {
         $this->client->setClientInfo($app, $version);
         return $this;
@@ -335,7 +336,7 @@ class DomainNameAPI_PHPLibrary
      *
      * @return array{app: string, version: string}
      */
-    public function getClientInfo(): array
+    public function getClientInfo()
     {
         return $this->client->getClientInfo();
     }
@@ -343,7 +344,7 @@ class DomainNameAPI_PHPLibrary
     /**
      * Turn TLS certificate verification for gateway calls on or off (on by default).
      */
-    public function setSslVerification(bool $enabled): void
+    public function setSslVerification($enabled)
     {
         $this->client->setSslVerification($enabled);
     }
