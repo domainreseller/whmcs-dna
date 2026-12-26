@@ -16,7 +16,7 @@ class DNARest
     /**
      * Version of the library
      */
-    public static $VERSION = '4.0.14';
+    public static $VERSION = '4.0.15';
 
     public static $RESULT_OK      = 'OK';
     public static $RESULT_ERROR   = 'ERROR';
@@ -126,30 +126,15 @@ class DNARest
     ];
 
     /**
-     * ASCII lower case. PHP's own function follows the server locale before
-     * 8.2: under a Turkish locale it changes "I" and the bytes of UTF-8 letters.
-     */
-    private static function lower($value)
-    {
-        return strtr((string) $value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
-    }
-
-    /** ASCII upper case, see lower(). */
-    private static function upper($value)
-    {
-        return strtr((string) $value, 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
-    }
-
-    /**
      * Normalize a nameserver/host name coming from module UIs before it is
      * sent to the gateway: trim whitespace, drop the FQDN trailing dot,
      * lowercase. Registries treat "NS1.EXAMPLE.COM." and "ns1.example.com"
      * as the same host, but raw user input with a trailing dot or stray
      * spaces reaches the gateway as-is and fails there (BUG-10124).
      */
-    private function normalizeHostName($hostName)
+    private function normalizeHostName($hostName): string
     {
-        return self::lower(rtrim(trim((string) $hostName), '.'));
+        return strtolower(rtrim(trim((string) $hostName), '.'));
     }
 
     /**
@@ -157,7 +142,7 @@ class DNARest
      * duplicates, reindex. Order is preserved. Returns [] for non-arrays so
      * callers can apply their own default-NS fallback.
      */
-    private function normalizeHostNameList($hostNames)
+    private function normalizeHostNameList($hostNames): array
     {
         if (!is_array($hostNames)) {
             return [];
@@ -175,7 +160,7 @@ class DNARest
         return $normalized;
     }
 
-    private function setError($code, $message = '', $details = '')
+    private function setError($code, $message = '', $details = ''): array
     {
         $result = [];
         if (isset(self::$DEFAULT_ERRORS[$code])) {
@@ -208,14 +193,14 @@ class DNARest
      * setSslVerification(false) only on a host whose CA bundle is too old to
      * validate the certificate.
      */
-    private $sslVerify = true;
+    private bool $sslVerify = true;
 
     /**
      * Api Service REST URL
      * @var string $serviceUrl
      */
-    const URL_PROD = "https://api.domainresellerapi.com/api/v1";
-    const URL_OTE  = "https://ote.domainresellerapi.com/api/v1";
+    public const URL_PROD = "https://api.domainresellerapi.com/api/v1";
+    public const URL_OTE  = "https://ote.domainresellerapi.com/api/v1";
 
     /**
      * Gateway DomainStatus enum (byte) → textual label.
@@ -225,7 +210,7 @@ class DNARest
      * numeric value only. This map lets us recover the textual label that
      * callers compare against (e.g. "Active"). Source: gateway DomainStatus enum.
      */
-    const DOMAIN_STATUS_MAP = [
+    private const DOMAIN_STATUS_MAP = [
         0  => 'Active',
         1  => 'WaitingForRegistration',
         2  => 'WaitingForDocument',
@@ -245,22 +230,22 @@ class DNARest
     /**
      * Gateway DomainRenewalMode enum (byte) → textual label.
      */
-    const DOMAIN_RENEWAL_MODE_MAP = [
+    private const DOMAIN_RENEWAL_MODE_MAP = [
         1 => 'AutoRenew',
         2 => 'AutoExpire',
         3 => 'AutoDelete',
     ];
 
-    private $serviceUrl          = self::URL_PROD;
+    private string $serviceUrl          = self::URL_PROD;
     /** @var string sent as X-App: the integration that uses the library (lowercase) */
-    private $clientApp           = 'php';
+    private string $clientApp           = 'php';
     /** @var string sent as X-Version: the integration's version, digits and dots only */
-    private $clientVersion       = '';
-    public $lastRequest         = [];
-    public $lastResponse        = [];
-    public $lastResponseHeaders = [];
-    public $lastParsedResponse  = [];
-    public $lastFunction        = '';
+    private string $clientVersion       = '';
+    public array   $lastRequest         = [];
+    public array   $lastResponse        = [];
+    public ?array  $lastResponseHeaders = [];
+    public ?array  $lastParsedResponse  = [];
+    public string  $lastFunction        = '';
 
     private $token;
     private $tokenExpire;
@@ -314,9 +299,9 @@ class DNARest
      * @param string $version Application version, e.g. "V2.0.20" (sent as 2.0.20)
      * @return DNARest
      */
-    public function setClientInfo($app, $version = '')
+    public function setClientInfo(string $app, string $version = '')
     {
-        $app = preg_replace('/[^a-z0-9._-]/', '', self::lower(trim((string) $app)));
+        $app = preg_replace('/[^a-z0-9._-]/', '', strtolower(trim($app)));
         $this->clientApp     = $app !== '' ? $app : 'php';
         $this->clientVersion = self::normalizeClientVersion($version);
         return $this;
@@ -327,7 +312,7 @@ class DNARest
      *
      * @return array{app: string, version: string}
      */
-    public function getClientInfo()
+    public function getClientInfo(): array
     {
         return [
             'app'     => $this->clientApp,
@@ -336,9 +321,9 @@ class DNARest
     }
 
     /** Keep only digits and dots: "V2.0.20-beta" becomes "2.0.20". */
-    private static function normalizeClientVersion($version)
+    private static function normalizeClientVersion(string $version): string
     {
-        return trim(preg_replace('/[^0-9.]/', '', (string) $version), '.');
+        return trim(preg_replace('/[^0-9.]/', '', $version), '.');
     }
 
     /**
@@ -346,9 +331,9 @@ class DNARest
      * default). Only switch it off on a host that cannot validate the
      * certificate because its CA bundle is outdated.
      */
-    public function setSslVerification($enabled)
+    public function setSslVerification(bool $enabled): void
     {
-        $this->sslVerify = (bool) $enabled;
+        $this->sslVerify = $enabled;
     }
 
     /**
@@ -356,7 +341,7 @@ class DNARest
      *
      * @return array Request data
      */
-    public function getRequestData()
+    public function getRequestData(): array
     {
         return $this->lastRequest;
     }
@@ -366,7 +351,7 @@ class DNARest
      *
      * @return array Response data
      */
-    public function getResponseData()
+    public function getResponseData(): array
     {
         return $this->lastResponse;
     }
@@ -485,7 +470,7 @@ class DNARest
     /**
      * Format HTTP error codes as API_{code}_ERROR (the shape modules match on)
      */
-    private function formatErrorCode($code)
+    private function formatErrorCode($code): string
     {
         if (is_numeric($code)) {
             // A transport failure carries the curl errno, not an HTTP status.
@@ -500,7 +485,7 @@ class DNARest
      * body (e.g. 429 -> "Too Many Requests" instead of a generic "empty
      * response"). Falls back to a class-based label for unknown codes.
      */
-    private function httpStatusReason($status)
+    private function httpStatusReason($status): string
     {
         $reasons = [
             400 => 'Bad Request',
@@ -535,7 +520,7 @@ class DNARest
      * a bogus "1970-01-01T00:00:00" — silently corrupting domain expiry/next-due
      * dates in the host billing system.
      */
-    private function formatApiDate($value)
+    private function formatApiDate($value): string
     {
         if ($value === null || $value === '') {
             return '';
@@ -549,7 +534,7 @@ class DNARest
      * the date is missing or unparseable (see formatApiDate() for why the
      * strtotime() guard matters).
      */
-    private function remainingDaysFromDate($value)
+    private function remainingDaysFromDate($value): int
     {
         if ($value === null || $value === '') {
             return 0;
@@ -561,22 +546,22 @@ class DNARest
         return max(0, (int) ceil(($ts - time()) / 86400));
     }
 
-    private function get($url, array $params = [])
+    private function get(string $url, array $params = [])
     {
         return $this->request('GET', $url, $params);
     }
 
-    private function post($url, array $params = [])
+    private function post(string $url, array $params = [])
     {
         return $this->request('POST', $url, $params);
     }
 
-    private function put($url, array $params = [])
+    private function put(string $url, array $params = [])
     {
         return $this->request('PUT', $url, $params);
     }
 
-    private function delete($url, array $params = [])
+    private function delete(string $url, array $params = [])
     {
         return $this->request('DELETE', $url, $params);
     }
@@ -617,7 +602,7 @@ class DNARest
      * sometimes 400 or 403, with a message such as "IP address is not
      * whitelisted. Your request came from <ip>".
      */
-    private function isWhitelistRejection($status, $body)
+    private function isWhitelistRejection($status, $body): bool
     {
         if (!in_array((int) $status, [400, 401, 403], true) || !is_string($body)) {
             return false;
@@ -629,7 +614,7 @@ class DNARest
      * Whether the request was refused by the IP whitelist and the gateway
      * saw it coming from an IPv6 address.
      */
-    private function isIpv6WhitelistRejection($status, $body)
+    private function isIpv6WhitelistRejection($status, $body): bool
     {
         if (!$this->isWhitelistRejection($status, $body)) {
             return false;
@@ -643,7 +628,7 @@ class DNARest
     /**
      * Whether a response body is an HTML or XML page rather than API output.
      */
-    private function isMarkup($body)
+    private function isMarkup($body): bool
     {
         // IIS sends its offline page with a UTF-8 byte order mark.
         $body = ltrim(preg_replace('/^\xEF\xBB\xBF/', '', (string) $body));
@@ -723,8 +708,7 @@ class DNARest
         }
 
         $this->lastResponseHeaders = curl_getinfo($ch);
-        $decodedBody               = json_decode($response_body, true);
-        $this->lastResponse        = is_array($decodedBody) ? $decodedBody : ['raw_response' => $response_body];
+        $this->lastResponse        = json_decode($response_body, true) ?? ['raw_response' => $response_body];
 
 
         // Debug output removed to avoid breaking consumers
@@ -763,10 +747,10 @@ class DNARest
                     $parsedResponse = ['message' => 'Invalid API credentials', 'code' => 'CREDENTIALS', 'details' => 'Authentication failed. Check your API key and reseller ID.'];
                 }
 
-                $errorMessage             = isset($parsedResponse['message']) ? $parsedResponse['message'] : (isset($parsedResponse['error']['message']) ? $parsedResponse['error']['message'] : $response_body);
-                $errorCode                = isset($parsedResponse['code']) ? $parsedResponse['code'] : (isset($parsedResponse['error']['code']) ? $parsedResponse['error']['code'] : 'HTTP_' . $response_status);
-                $apiDetails               = isset($parsedResponse['details']) ? $parsedResponse['details'] : (isset($parsedResponse['error']['details']) ? $parsedResponse['error']['details'] : null);
-                $errorDetails             = isset($apiDetails) ? $apiDetails : $response_body;
+                $errorMessage             = $parsedResponse['message'] ?? ($parsedResponse['error']['message'] ?? $response_body);
+                $errorCode                = $parsedResponse['code'] ?? ($parsedResponse['error']['code'] ?? 'HTTP_' . $response_status);
+                $apiDetails               = $parsedResponse['details'] ?? ($parsedResponse['error']['details'] ?? null);
+                $errorDetails             = $apiDetails ?? $response_body;
                 // The gateway's own code (e.g. Dna.DomainService:Domain:10007)
                 // is kept as GatewayCode next to the API_<status> code.
                 if (is_string($errorCode) && $errorCode !== '' && strpos($errorCode, 'HTTP_') !== 0
@@ -825,7 +809,8 @@ class DNARest
                 // Surface them to the end user instead of the generic "Validation
                 // failed. Please check the provided information." Otherwise the
                 // reseller never learns WHICH field is wrong.
-                $validationErrors = isset($parsedResponse['error']['validationErrors']) ? $parsedResponse['error']['validationErrors'] : (isset($parsedResponse['validationErrors']) ? $parsedResponse['validationErrors'] : null);
+                $validationErrors = $parsedResponse['error']['validationErrors']
+                    ?? ($parsedResponse['validationErrors'] ?? null);
                 if (is_array($validationErrors) && !empty($validationErrors)) {
                     $flattened = $this->flattenValidationErrors($validationErrors);
                     if ($flattened !== '') {
@@ -862,22 +847,22 @@ class DNARest
                 $resp['result'] = self::$RESULT_OK;
                 $resp['id']     = $response['resellerId'];
                 $resp['active'] = true; // API returns no status; default to true
-                $resp['name']   = isset($response['resellerName']) ? $response['resellerName'] : '';
+                $resp['name']   = $response['resellerName'] ?? '';
 
                 // Primary currency USD, secondary TRY
-                $resp['balance']  = number_format((float)(isset($response['usdBalance']) ? $response['usdBalance'] : 0), 2, '.', '');
+                $resp['balance']  = number_format((float)($response['usdBalance'] ?? 0), 2, '.', '');
                 $resp['currency'] = 'USD';
                 $resp['symbol']   = '$';
 
                 // Balances array'i
                 $balances         = [
                     [
-                        'balance'  => number_format((float)(isset($response['usdBalance']) ? $response['usdBalance'] : 0), 2, '.', ''),
+                        'balance'  => number_format((float)($response['usdBalance'] ?? 0), 2, '.', ''),
                         'currency' => 'USD',
                         'symbol'   => '$'
                     ],
                     [
-                        'balance'  => number_format((float)(isset($response['tryBalance']) ? $response['tryBalance'] : 0), 2, '.', ''),
+                        'balance'  => number_format((float)($response['tryBalance'] ?? 0), 2, '.', ''),
                         'currency' => 'TL',
                         'symbol'   => 'TL'
                     ]
@@ -894,7 +879,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'RESELLER_DETAILS', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -906,7 +891,7 @@ class DNARest
      */
     public function getCurrentBalance($currencyId = 'USD')
     {
-        $currencyName = self::upper($currencyId);
+        $currencyName = strtoupper($currencyId);
 
         // Legacy contract: TRY -> TL, map currency IDs
         $currencyMap = [
@@ -915,12 +900,12 @@ class DNARest
             'EUR' => ['id' => 3, 'name' => 'EUR', 'symbol' => '€'],
             'GBP' => ['id' => 4, 'name' => 'GBP', 'symbol' => '£'],
         ];
-        $mapped = isset($currencyMap[$currencyName]) ? $currencyMap[$currencyName] : ['id' => 0, 'name' => $currencyName, 'symbol' => ''];
+        $mapped = $currencyMap[$currencyName] ?? ['id' => 0, 'name' => $currencyName, 'symbol' => ''];
 
         try {
             $response = $this->request('GET', 'deposit/accounts/me', ['currency' => $currencyName]);
 
-            $balanceKey = self::lower($currencyId) . 'Balance';
+            $balanceKey = strtolower($currencyId) . 'Balance';
             if (!is_array($response) || !array_key_exists($balanceKey, $response)) {
                 // The account only reports USD and TRY balances. Answering
                 // "0.00" for anything else looked like an empty account.
@@ -937,14 +922,14 @@ class DNARest
             }
 
             if (!is_array($response) || !array_key_exists($balanceKey, $response)) {
-                throw new Exception(isset($this->lastParsedResponse['Message']) ? $this->lastParsedResponse['Message'] : 'Empty or invalid response from API');
+                throw new Exception($this->lastParsedResponse['Message'] ?? 'Empty or invalid response from API');
             }
 
             return [
                 'ErrorCode'        => 0,
                 'OperationMessage' => 'Command completed succesfully.',
                 'OperationResult'  => 'SUCCESS',
-                'Balance'          => number_format((float)(isset($response[$balanceKey]) ? $response[$balanceKey] : 0), 2, '.', ''),
+                'Balance'          => number_format((float)($response[$balanceKey] ?? 0), 2, '.', ''),
                 'CurrencyId'       => $mapped['id'],
                 'CurrencyInfo'     => null,
                 'CurrencyName'     => $mapped['name'],
@@ -994,20 +979,20 @@ class DNARest
             $response = $this->request('POST', 'domains/bulk-search', $queries);
 
             $availabilityData = [];
-            $items = isset($response['infos']) ? $response['infos'] : $response;
+            $items = $response['infos'] ?? $response;
             if (is_array($items)) {
                 foreach ($items as $item) {
                     if (!is_array($item)) continue;
-                    $tld       = self::lower(isset($item['tld']) ? $item['tld'] : substr(strrchr(isset($item['domainName']) ? $item['domainName'] : '', "."), 1));
-                    $domainRaw = isset($item['domainName']) ? $item['domainName'] : '';
+                    $tld       = strtolower($item['tld'] ?? substr(strrchr($item['domainName'] ?? '', "."), 1));
+                    $domainRaw = $item['domainName'] ?? '';
                     // Strip only the trailing ".tld": str_replace removed every
                     // occurrence ("my.company.com" became "mypany").
-                    $lower      = self::lower($domainRaw);
+                    $lower      = strtolower($domainRaw);
                     $suffix     = '.' . $tld;
                     $domainName = ($tld !== '' && substr($lower, -strlen($suffix)) === $suffix)
                         ? substr($lower, 0, -strlen($suffix))
                         : $lower;
-                    $status     = self::lower(isset($item['status']) ? $item['status'] : '');
+                    $status     = strtolower($item['status'] ?? '');
                     $isAvailable = in_array($status, ['available', '1', 'true']);
 
                     $availabilityData[] = [
@@ -1015,11 +1000,11 @@ class DNARest
                         "DomainName" => $domainName,
                         "Status"     => $isAvailable ? 'available' : 'notavailable',
                         "Command"    => $command,
-                        "Period"     => isset($item['period']) ? $item['period'] : $period,
-                        "IsFee"      => isset($item['isPremium']) ? $item['isPremium'] : false,
+                        "Period"     => $item['period'] ?? $period,
+                        "IsFee"      => $item['isPremium'] ?? false,
                         "Price"      => isset($item['price']) ? number_format((float)$item['price'], 4, '.', '') : null,
-                        "Currency"   => isset($item['currency']) ? $item['currency'] : null,
-                        "Reason"     => isset($item['reason']) ? $item['reason'] : null,
+                        "Currency"   => $item['currency'] ?? null,
+                        "Reason"     => $item['reason'] ?? null,
                     ];
                 }
             }
@@ -1029,7 +1014,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'AVAILABILITY', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1051,11 +1036,11 @@ class DNARest
                 $extra_parameters['MaxResultCount'] = (int) $extra_parameters['PageSize'];
             }
             if (isset($extra_parameters['PageNumber'])) {
-                $pageSize = (int) (isset($extra_parameters['PageSize']) ? $extra_parameters['PageSize'] : 200);
+                $pageSize = (int) ($extra_parameters['PageSize'] ?? 200);
                 $extra_parameters['SkipCount'] = (int) $extra_parameters['PageNumber'] * $pageSize;
             }
             if (isset($extra_parameters['OrderColumn'])) {
-                $direction = self::upper((string) (isset($extra_parameters['OrderDirection']) ? $extra_parameters['OrderDirection'] : 'ASC')) === 'DESC' ? 'DESC' : 'ASC';
+                $direction = strtoupper((string) ($extra_parameters['OrderDirection'] ?? 'ASC')) === 'DESC' ? 'DESC' : 'ASC';
                 $extra_parameters['Sorting'] = $extra_parameters['OrderColumn'] . ' ' . $direction;
             }
             unset($extra_parameters['PageNumber'], $extra_parameters['PageSize'],
@@ -1069,7 +1054,7 @@ class DNARest
                 'data'   => [
                     'Domains'    => isset($response['items']) ? array_map(function ($item) {
                         return [
-                            'ID'                      => (int)(isset($item['id']) ? $item['id'] : 0),
+                            'ID'                      => (int)($item['id'] ?? 0),
                             // The listing endpoint puts the textual label in
                             // `statusCode` and the numeric enum in `status`
                             // (the reverse of domains/info). Prefer the label,
@@ -1078,9 +1063,9 @@ class DNARest
                                 ? (string)$item['statusCode']
                                 : (isset($item['statusText']) && $item['statusText'] !== '' && !is_numeric($item['statusText'])
                                     ? (string)$item['statusText']
-                                    : $this->normalizeDomainStatus(isset($item['status']) ? $item['status'] : '')),
-                            'DomainName'              => isset($item['domainName']) ? $item['domainName'] : '',
-                            'AuthCode'                => isset($item['authCode']) ? $item['authCode'] : '',
+                                    : $this->normalizeDomainStatus($item['status'] ?? '')),
+                            'DomainName'              => $item['domainName'] ?? '',
+                            'AuthCode'                => $item['authCode'] ?? '',
                             'LockStatus'              => !empty($item['lockStatus']) ? 'true' : 'false',
                             'PrivacyProtectionStatus' => !empty($item['privacyProtectionStatus']) ? 'true' : 'false',
                             'IsChildNameServer'       => !empty($item['hosts']) ? 'true' : 'false',
@@ -1091,24 +1076,24 @@ class DNARest
                                 'Registrant'     => ['ID' => '']
                             ],
                             'Dates'             => [
-                                'Start'         => $this->formatApiDate(isset($item['startDate']) ? $item['startDate'] : null),
-                                'Expiration'    => $this->formatApiDate(isset($item['expirationDate']) ? $item['expirationDate'] : null),
-                                'RemainingDays' => (int)(isset($item['remainingDay']) ? $item['remainingDay'] : 0),
+                                'Start'         => $this->formatApiDate($item['startDate'] ?? null),
+                                'Expiration'    => $this->formatApiDate($item['expirationDate'] ?? null),
+                                'RemainingDays' => (int)($item['remainingDay'] ?? 0),
                             ],
-                            'NameServers'       => isset($item['nameServers']) ? $item['nameServers'] : [],
+                            'NameServers'       => $item['nameServers'] ?? [],
                             'Additional'        => [],
                             'ChildNameServers'  => []
                         ];
                     }, $response['items']) : [],
                 ],
                 'result'     => self::$RESULT_OK,
-                'TotalCount' => (int)(isset($response['totalCount']) ? $response['totalCount'] : 0),
+                'TotalCount' => (int)($response['totalCount'] ?? 0),
             ];
         } catch (Exception $e) {
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'DOMAIN_LIST', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1153,22 +1138,22 @@ class DNARest
                                     // If it's an array
                                     foreach ($apiValue as $priceInfo) {
                                         if (is_array($priceInfo)) {
-                                            $period = (int)(isset($priceInfo['period']) ? $priceInfo['period'] : 1);
+                                            $period = (int)($priceInfo['period'] ?? 1);
                                             if ($period < 1) $period = 1; // period 0 -> 1
                                             $price                      = isset($priceInfo['price']) ? number_format((float)$priceInfo['price'],
                                                 4, '.', '') : '0.0000';
                                             $pricing[$outType][$period] = $price;
-                                            $currencies[$outType]       = isset($priceInfo['currency']) ? $priceInfo['currency'] : '';
+                                            $currencies[$outType]       = $priceInfo['currency'] ?? '';
                                         }
                                     }
                                 } elseif (is_array($apiValue)) {
                                     // If it's an object
-                                    $period = (int)(isset($apiValue['period']) ? $apiValue['period'] : 1);
+                                    $period = (int)($apiValue['period'] ?? 1);
                                     if ($period < 1) $period = 1; // period 0 -> 1
                                     $price                      = isset($apiValue['price']) ? number_format((float)$apiValue['price'],
                                         4, '.', '') : '0.0000';
                                     $pricing[$outType][$period] = $price;
-                                    $currencies[$outType]       = isset($apiValue['currency']) ? $apiValue['currency'] : '';
+                                    $currencies[$outType]       = $apiValue['currency'] ?? '';
                                 }
                             }
                         }
@@ -1181,18 +1166,18 @@ class DNARest
 
                     $tldData[] = [
                         'id'         => $idCounter++,
-                        'status'     => isset($tld['status']) ? $tld['status'] : 'Active',
-                        'maxchar'    => isset($tld['constraints']['maxLenght']) ? $tld['constraints']['maxLenght'] : 63,
-                        'maxperiod'  => isset($tld['maxRegistrationPeriod']) ? $tld['maxRegistrationPeriod'] : 10,
-                        'minchar'    => isset($tld['constraints']['minLength']) ? $tld['constraints']['minLength'] : 1,
-                        'minperiod'  => isset($tld['minRegistrationPeriod']) ? $tld['minRegistrationPeriod'] : 1,
+                        'status'     => $tld['status'] ?? 'Active',
+                        'maxchar'    => $tld['constraints']['maxLenght'] ?? 63,
+                        'maxperiod'  => $tld['maxRegistrationPeriod'] ?? 10,
+                        'minchar'    => $tld['constraints']['minLength'] ?? 1,
+                        'minperiod'  => $tld['minRegistrationPeriod'] ?? 1,
                         'tld'        => $tld['name'],
                         'pricing'    => $pricing,
                         'currencies' => $currencies,
                         // pricing.trustee is charged on top of the domain price
                         // when the domain uses the trustee service.
-                        'trusteesupported' => (bool) (isset($tld['isSupportTrustee']) ? $tld['isSupportTrustee'] : false),
-                        'trusteerequired'  => (bool) (isset($tld['isTrusteeRequired']) ? $tld['isTrusteeRequired'] : false),
+                        'trusteesupported' => (bool) ($tld['isSupportTrustee'] ?? false),
+                        'trusteerequired'  => (bool) ($tld['isTrusteeRequired'] ?? false),
                     ];
                 }
             }
@@ -1205,7 +1190,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'TLD_LIST', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1225,7 +1210,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'DOMAIN_DETAILS', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1247,14 +1232,14 @@ class DNARest
                 'data'   => [
                     // The gateway rarely echoes the list; report the normalised
                     // list that was actually sent, not the raw input.
-                    'NameServers' => isset($response['nameServers']) ? $response['nameServers'] : $payload['nameServers']
+                    'NameServers' => $response['nameServers'] ?? $payload['nameServers']
                 ]
             ];
         } catch (Exception $e) {
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'MODIFY_NS', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1282,7 +1267,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'ENABLE_LOCK', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1310,7 +1295,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'DISABLE_LOCK', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1348,7 +1333,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'ADD_CHILD_NS', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1378,7 +1363,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'DELETE_CHILD_NS', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1410,15 +1395,15 @@ class DNARest
             return [
                 'result' => self::$RESULT_OK,
                 'data'   => [
-                    'NameServer' => isset($response['hostName']) ? $response['hostName'] : $nameServer,
-                    'IPAdresses' => isset($response['ipAddresses']) ? $response['ipAddresses'] : [$ipAddress]
+                    'NameServer' => $response['hostName'] ?? $nameServer,
+                    'IPAdresses' => $response['ipAddresses'] ?? [$ipAddress]
                 ]
             ];
         } catch (Exception $e) {
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'MODIFY_CHILD_NS', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1432,7 +1417,7 @@ class DNARest
     /**
      * Minimum gap between two zone calls, in seconds.
      */
-    const ZONE_MIN_INTERVAL = 1.0;
+    private const ZONE_MIN_INTERVAL = 1.0;
 
     /**
      * Keep consecutive zone calls at least a second apart.
@@ -1473,7 +1458,7 @@ class DNARest
      * (gateway-side "internal error") were rejected. Validating here turns an
      * opaque 500 into an actionable message.
      */
-    const ZONE_RECORD_TYPES = [
+    public const ZONE_RECORD_TYPES = [
         'A', 'AAAA', 'ALIAS', 'CAA', 'CNAME', 'DS', 'MX', 'NAPTR', 'PTR', 'SRV', 'TLSA', 'TXT',
     ];
 
@@ -1483,7 +1468,7 @@ class DNARest
      * for anything else (301/302/Masked/Cloaking/... all rejected).
      * Standard = plain redirect, Frame = masked/framed redirect.
      */
-    const FORWARD_TYPES = ['Standard', 'Frame'];
+    public const FORWARD_TYPES = ['Standard', 'Frame'];
 
     /**
      * Reduce a record name to the RELATIVE label the gateway expects.
@@ -1501,7 +1486,7 @@ class DNARest
     private function relativizeRecordName($name, $domainName)
     {
         $name   = trim((string) $name);
-        $domain = rtrim(self::lower(trim((string) $domainName)), '.');
+        $domain = rtrim(strtolower(trim((string) $domainName)), '.');
 
         if ($name === '' || $name === '@') {
             return '';
@@ -1528,7 +1513,7 @@ class DNARest
      */
     private function unsupportedZoneType($type)
     {
-        $type = self::upper(trim((string) $type));
+        $type = strtoupper(trim((string) $type));
         if ($type === '') {
             return 'Record type is required.';
         }
@@ -1562,10 +1547,10 @@ class DNARest
                 if (!is_array($set)) {
                     continue;
                 }
-                $name = isset($set['name']) ? $set['name'] : '';
-                $type = isset($set['type']) ? $set['type'] : '';
-                $ttl  = (int) (isset($set['ttl']) ? $set['ttl'] : 0);
-                $rows = isset($set['records']) ? $set['records'] : [];
+                $name = $set['name'] ?? '';
+                $type = $set['type'] ?? '';
+                $ttl  = (int) ($set['ttl'] ?? 0);
+                $rows = $set['records'] ?? [];
                 if (!is_array($rows) || !$rows) {
                     // A set with no records still describes a name/type pair.
                     $records[] = ['Name' => $name, 'Type' => $type, 'TTL' => $ttl, 'Content' => '', 'Disabled' => false];
@@ -1576,7 +1561,7 @@ class DNARest
                         'Name'     => $name,
                         'Type'     => $type,
                         'TTL'      => $ttl,
-                        'Content'  => isset($rec['content']) ? $rec['content'] : '',
+                        'Content'  => $rec['content'] ?? '',
                         'Disabled' => !empty($rec['disabled']),
                     ];
                 }
@@ -1590,7 +1575,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'GET_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1628,7 +1613,7 @@ class DNARest
                 // A failed apply leaves the change staged but not live, so the
                 // caller must see the apply error instead of a false OK.
                 $applied = $this->applyResourceRecords($domainName);
-                if ((isset($applied['result']) ? $applied['result'] : '') !== self::$RESULT_OK) {
+                if (($applied['result'] ?? '') !== self::$RESULT_OK) {
                     return $applied;
                 }
             }
@@ -1642,7 +1627,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'ADD_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1678,7 +1663,7 @@ class DNARest
                 // A failed apply leaves the change staged but not live, so the
                 // caller must see the apply error instead of a false OK.
                 $applied = $this->applyResourceRecords($domainName);
-                if ((isset($applied['result']) ? $applied['result'] : '') !== self::$RESULT_OK) {
+                if (($applied['result'] ?? '') !== self::$RESULT_OK) {
                     return $applied;
                 }
             }
@@ -1692,7 +1677,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'EDIT_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1725,7 +1710,7 @@ class DNARest
                 // A failed apply leaves the change staged but not live, so the
                 // caller must see the apply error instead of a false OK.
                 $applied = $this->applyResourceRecords($domainName);
-                if ((isset($applied['result']) ? $applied['result'] : '') !== self::$RESULT_OK) {
+                if (($applied['result'] ?? '') !== self::$RESULT_OK) {
                     return $applied;
                 }
             }
@@ -1738,7 +1723,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'DELETE_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1761,7 +1746,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'APPLY_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1826,7 +1811,7 @@ class DNARest
                 // A failed apply leaves the change staged but not live, so the
                 // caller must see the apply error instead of a false OK.
                 $applied = $this->applyResourceRecords($domainName);
-                if ((isset($applied['result']) ? $applied['result'] : '') !== self::$RESULT_OK) {
+                if (($applied['result'] ?? '') !== self::$RESULT_OK) {
                     return $applied;
                 }
             }
@@ -1839,7 +1824,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'SET_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1861,7 +1846,7 @@ class DNARest
     public function deleteResourceRecordSet($domainName, $name, $type, $apply = true, $knownValue = '')
     {
         try {
-            $type = self::upper(trim((string) $type));
+            $type = strtoupper(trim((string) $type));
             $set  = $this->readResourceRecordSet($domainName, $name, $type);
             if (isset($set['result'])) {
                 return $set; // error envelope from the read
@@ -1875,14 +1860,14 @@ class DNARest
             foreach ($set['contents'] as $value) {
                 $deleted = $this->deleteResourceRecord($domainName, $fqdn, $value, $type, false);
                 // A value that is already gone is what we want; go on with the rest.
-                if ((isset($deleted['result']) ? $deleted['result'] : '') !== self::$RESULT_OK && !$this->isZoneRecordMissing()) {
+                if (($deleted['result'] ?? '') !== self::$RESULT_OK && !$this->isZoneRecordMissing()) {
                     return $deleted;
                 }
             }
 
             if ($apply) {
                 $applied = $this->applyResourceRecords($domainName);
-                if ((isset($applied['result']) ? $applied['result'] : '') !== self::$RESULT_OK) {
+                if (($applied['result'] ?? '') !== self::$RESULT_OK) {
                     return $applied;
                 }
             }
@@ -1895,7 +1880,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'DELETE_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -1945,7 +1930,7 @@ class DNARest
                     // Already present — report success without touching the zone.
                     return [
                         'result' => self::$RESULT_OK,
-                        'data'   => ['Name' => $name, 'Type' => self::upper($type), 'Contents' => $set['contents'], 'Changed' => false],
+                        'data'   => ['Name' => $name, 'Type' => strtoupper($type), 'Contents' => $set['contents'], 'Changed' => false],
                     ];
                 }
             }
@@ -1959,7 +1944,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'ADD_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2005,13 +1990,13 @@ class DNARest
             if (!$found) {
                 return [
                     'result' => self::$RESULT_OK,
-                    'data'   => ['Name' => $name, 'Type' => self::upper($type), 'Contents' => $set['contents'], 'Changed' => false],
+                    'data'   => ['Name' => $name, 'Type' => strtoupper($type), 'Contents' => $set['contents'], 'Changed' => false],
                 ];
             }
 
             if (empty($remaining)) {
                 return $this->deleteResourceRecord($domainName, $this->qualifyRecordName($name, $domainName),
-                    $stored, self::upper(trim((string) $type)), $apply);
+                    $stored, strtoupper(trim((string) $type)), $apply);
             }
 
             return $this->setResourceRecordSet($domainName, $name, $type, $remaining, $set['ttl'] ?: 3600, $apply);
@@ -2019,7 +2004,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'DELETE_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2065,7 +2050,7 @@ class DNARest
             }
 
             if (!$found) {
-                $why = sprintf('No %s record "%s" with value "%s" to edit.', self::upper($type), $name, $oldValue);
+                $why = sprintf('No %s record "%s" with value "%s" to edit.', strtoupper($type), $name, $oldValue);
                 return ['result' => self::$RESULT_ERROR, 'error' => $this->setError('EDIT_ZONE', $why, $why)];
             }
 
@@ -2075,7 +2060,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'EDIT_ZONE', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2093,12 +2078,12 @@ class DNARest
     private function readResourceRecordSet($domainName, $name, $type)
     {
         $current = $this->getResourceRecords($domainName);
-        if ((isset($current['result']) ? $current['result'] : '') !== self::$RESULT_OK) {
+        if (($current['result'] ?? '') !== self::$RESULT_OK) {
             return $current;
         }
 
         $fqdn     = $this->qualifyRecordName($name, $domainName);
-        $type     = self::upper(trim((string) $type));
+        $type     = strtoupper(trim((string) $type));
         $contents = [];
         $ttl      = 0;
 
@@ -2130,13 +2115,13 @@ class DNARest
     {
         $normalize = function ($v) use ($type) {
             $v = trim((string) $v);
-            if (self::upper($type) === 'TXT') {
+            if (strtoupper($type) === 'TXT') {
                 if (strlen($v) > 1 && $v[0] === '"' && substr($v, -1) === '"') {
                     $v = substr($v, 1, -1);
                 }
                 return $v;
             }
-            return self::lower(rtrim($v, '.'));
+            return strtolower(rtrim($v, '.'));
         };
 
         return $normalize($a) === $normalize($b);
@@ -2154,14 +2139,14 @@ class DNARest
     private function qualifyRecordName($name, $domainName)
     {
         $name   = trim((string) $name);
-        $domain = rtrim(self::lower(trim((string) $domainName)), '.');
+        $domain = rtrim(strtolower(trim((string) $domainName)), '.');
         $apex   = $domain . '.';
 
         if ($name === '' || $name === '@') {
             return $apex;
         }
         $bare = rtrim($name, '.');
-        if (strcasecmp($bare, $domain) === 0 || substr(self::lower($bare), -strlen('.' . $domain)) === '.' . $domain) {
+        if (strcasecmp($bare, $domain) === 0 || substr(strtolower($bare), -strlen('.' . $domain)) === '.' . $domain) {
             return $bare . '.';
         }
         return $bare . '.' . $apex;
@@ -2186,12 +2171,12 @@ class DNARest
                 'result' => self::$RESULT_OK,
                 'data'   => [
                     'Enabled'         => !empty($response['redirectAlias']),
-                    'RedirectAddress' => (string) (isset($response['redirectAlias']) ? $response['redirectAlias'] : ''),
-                    'ForwardType'     => (string) (isset($response['redirectType']) ? $response['redirectType'] : ''),
+                    'RedirectAddress' => (string) ($response['redirectAlias'] ?? ''),
+                    'ForwardType'     => (string) ($response['redirectType'] ?? ''),
                 ],
             ];
         } catch (Exception $e) {
-            $raw = isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage();
+            $raw = $this->lastResponse['raw_response'] ?? $e->getMessage();
             // Only the gateway's "no forwarding configured" answer means
             // disabled. Any other "not found" (e.g. the domain itself does not
             // exist) is a real error.
@@ -2205,7 +2190,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'GET_FORWARD', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : $raw)
+                    $this->lastParsedResponse['Details'] ?? $raw)
             ];
         }
     }
@@ -2221,7 +2206,7 @@ class DNARest
     public function setForwarding($domainName, $redirectAddress, $forwardType = 'Standard')
     {
         try {
-            $type = ucfirst(self::lower(trim((string) $forwardType)));
+            $type = ucfirst(strtolower(trim((string) $forwardType)));
             if (!in_array($type, self::FORWARD_TYPES, true)) {
                 $why = sprintf('Forward type "%s" is not supported. Supported types: %s.',
                     $forwardType, implode(', ', self::FORWARD_TYPES));
@@ -2246,7 +2231,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'SET_FORWARD', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2273,7 +2258,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'DELETE_FORWARD', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2282,12 +2267,12 @@ class DNARest
      * The gateway answers "Redirect information not found" when a domain has
      * no forwarding configured.
      */
-    private function isForwardNotSet(Exception $e)
+    private function isForwardNotSet(Exception $e): bool
     {
         $needle = 'redirect information not found';
         return stripos($e->getMessage(), $needle) !== false
-            || stripos((string) (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : ''), $needle) !== false
-            || stripos(json_encode(isset($this->lastResponse) ? $this->lastResponse : []), $needle) !== false;
+            || stripos((string) ($this->lastResponse['raw_response'] ?? ''), $needle) !== false
+            || stripos(json_encode($this->lastResponse ?? []), $needle) !== false;
     }
 
     /**
@@ -2311,7 +2296,7 @@ class DNARest
         return [
             'name'     => (string) $name,
             'ttl'      => $ttl,
-            'type'     => self::upper((string) $type),
+            'type'     => strtoupper((string) $type),
             'contents' => array_values(array_map('strval', (array) $content)),
         ];
     }
@@ -2345,8 +2330,8 @@ class DNARest
                     if (!is_array($contactItem)) {
                         continue;
                     }
-                    $apiType    = trim((string) (isset($contactItem['contactType']) ? $contactItem['contactType'] : ''));
-                    $contactKey = isset($typeMap[self::lower($apiType)]) ? $typeMap[self::lower($apiType)] : ucfirst(self::lower($apiType));
+                    $apiType    = trim((string) ($contactItem['contactType'] ?? ''));
+                    $contactKey = $typeMap[strtolower($apiType)] ?? ucfirst(strtolower($apiType));
                     if ($contactKey === '') {
                         continue;
                     }
@@ -2375,7 +2360,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'GET_CONTACTS', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2391,14 +2376,14 @@ class DNARest
         try {
             $payloadContacts = [];
             foreach ($contacts as $type => $details) {
-                $payloadContacts[] = $this->parseContact($details, ucfirst(self::lower($type)));
+                $payloadContacts[] = $this->parseContact($details, ucfirst(strtolower($type)));
             }
             $response = $this->request('PUT', 'domains/contacts/update', ['domainName' => $domainName, 'contacts' => $payloadContacts]);
 
             $parsedContacts = [];
             if (isset($response['contacts']) && is_array($response['contacts'])) {
                 foreach ($response['contacts'] as $contact) {
-                    $parsedContacts[ucfirst(self::lower($contact['type']))] = $this->parseContactInfo($contact);
+                    $parsedContacts[ucfirst(strtolower($contact['type']))] = $this->parseContactInfo($contact);
                 }
             }
 
@@ -2410,7 +2395,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'SAVE_CONTACTS', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2430,7 +2415,7 @@ class DNARest
             $payloadContacts = [];
             if (!empty($contacts)) {
                 foreach ($contacts as $type => $details) {
-                    $payloadContacts[] = $this->parseContact($details, ucfirst(self::lower($type)));
+                    $payloadContacts[] = $this->parseContact($details, ucfirst(strtolower($type)));
                 }
             }
 
@@ -2454,7 +2439,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'TRANSFER_DOMAIN', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2474,11 +2459,11 @@ class DNARest
                 return $failed;
             }
 
-            if (isset($response["expirationDate"]) ? $response["expirationDate"] : false) {
+            if ($response["expirationDate"] ?? false) {
                 return [
                     'result' => self::$RESULT_OK,
                     'data'   => [
-                        'ExpirationDate' => $this->formatApiDate(isset($response['expirationDate']) ? $response['expirationDate'] : null)
+                        'ExpirationDate' => $this->formatApiDate($response['expirationDate'] ?? null)
                     ]
                 ];
             } else {
@@ -2491,7 +2476,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'RENEW_DOMAIN', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2523,7 +2508,7 @@ class DNARest
         try {
             $payloadContacts = [];
             foreach ($contacts as $type => $details) {
-                $payloadContacts[] = $this->parseContact($details, ucfirst(self::lower($type)));
+                $payloadContacts[] = $this->parseContact($details, ucfirst(strtolower($type)));
             }
 
             // Normalize + strip empty entries first, THEN fall back to
@@ -2541,7 +2526,7 @@ class DNARest
             // TRABISCITIZIENID typo, and TRABISCOUNTRY*/CITY*/NAMESURNAME/ORG
             // fields), which the gateway rejects with "Validation failed". Normalize
             // here.
-            if (substr(self::lower((string) $domainName), -3) === '.tr') {
+            if (substr(strtolower((string) $domainName), -3) === '.tr') {
                 $additionalAttributes = $this->normalizeTrAttributes((array) $additionalAttributes);
             }
 
@@ -2580,7 +2565,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'REGISTER_DOMAIN', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2628,7 +2613,7 @@ class DNARest
             return '';
         }
         if (strlen($country) === 2) {
-            return self::upper($country);
+            return strtoupper($country);
         }
 
         $map = [
@@ -2639,8 +2624,8 @@ class DNARest
             'italy' => 'IT', 'netherlands' => 'NL', 'india' => 'IN', 'china' => 'CN',
             'russia' => 'RU', 'canada' => 'CA', 'australia' => 'AU', 'brazil' => 'BR',
         ];
-        $key = self::lower($country);
-        return isset($map[$key]) ? $map[$key] : $country;
+        $key = strtolower($country);
+        return $map[$key] ?? $country;
     }
 
     /**
@@ -2720,8 +2705,8 @@ class DNARest
 
         $out = [];
         foreach ($segments as $seg) {
-            $key   = self::lower($seg);
-            $out[] = isset($roles[$key]) ? $roles[$key] : ucfirst($seg);
+            $key   = strtolower($seg);
+            $out[] = $roles[$key] ?? ucfirst($seg);
         }
 
         return trim(implode(' ', $out));
@@ -2769,7 +2754,7 @@ class DNARest
 
         // Value map for the TRABISDOMAINCATEGORY dropdown: 1 => Owner, 0 => Corporate.
         if (isset($normalized['TRABISDOMAINCATEGORY'])) {
-            $cat = self::lower(trim((string) $normalized['TRABISDOMAINCATEGORY']));
+            $cat = strtolower(trim((string) $normalized['TRABISDOMAINCATEGORY']));
             if (in_array($cat, ['1', 'owner', 'personal', 'individual'], true)) {
                 $normalized['TRABISDOMAINCATEGORY'] = 'Owner';
             } elseif (in_array($cat, ['0', 'corporate', 'company'], true)) {
@@ -2812,7 +2797,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'MODIFY_PRIVACY', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -2844,10 +2829,10 @@ class DNARest
 
         $typeMap = ['Billing' => 'Billing', 'Tech' => 'Technical', 'Admin' => 'Administrative', 'Registrant' => 'Registrant'];
         foreach ($contacts as $c) {
-            $apiType = isset($c['ContactType']) ? $c['ContactType'] : (isset($c['contactType']) ? $c['contactType'] : '');
-            $contactKey = isset($typeMap[$apiType]) ? $typeMap[$apiType] : null;
+            $apiType = $c['ContactType'] ?? ($c['contactType'] ?? '');
+            $contactKey = $typeMap[$apiType] ?? null;
             if ($contactKey) {
-                $result[$contactKey]['ID'] = isset($c['handle']) ? $c['handle'] : (isset($c['id']) ? $c['id'] : 0);
+                $result[$contactKey]['ID'] = $c['handle'] ?? ($c['id'] ?? 0);
             }
         }
         return $result;
@@ -2865,12 +2850,10 @@ class DNARest
      * @param mixed $value
      * @return string
      */
-    private function normalizeDomainStatus($value)
+    private function normalizeDomainStatus($value): string
     {
         if (is_numeric($value)) {
-            // PHP 5.6 does not accept a class constant inside isset().
-            $map = self::DOMAIN_STATUS_MAP;
-            return isset($map[(int)$value]) ? $map[(int)$value] : (string)$value;
+            return self::DOMAIN_STATUS_MAP[(int)$value] ?? (string)$value;
         }
         return (string)$value;
     }
@@ -2884,12 +2867,12 @@ class DNARest
      * @param string $code
      * @return array|null Error envelope, or null when the operation succeeded
      */
-    private function operationFailure($response, $code)
+    private function operationFailure($response, string $code)
     {
         if (!is_array($response) || !array_key_exists('success', $response) || $response['success'] !== false) {
             return null;
         }
-        $message = trim((string) (isset($response['message']) ? $response['message'] : ''));
+        $message = trim((string) ($response['message'] ?? ''));
         if ($message === '') {
             $message = 'The registry did not accept the request.';
         }
@@ -2918,27 +2901,27 @@ class DNARest
         }
         return [
             'data'   => [
-                'ID'                      => (int)(isset($data['id']) ? $data['id'] : 0),
+                'ID'                      => (int)($data['id'] ?? 0),
                 // domains/info delivers the label in `status` (statusCode here
                 // carries the EPP code, not the lifecycle status). Normalize so
                 // a future switch to the numeric enum keeps working.
-                'Status'                  => $this->normalizeDomainStatus(isset($data['status']) ? $data['status'] : ''),
-                'DomainName'              => (string)(isset($data['domainName']) ? $data['domainName'] : (isset($data['name']) ? $data['name'] : '')),
-                'AuthCode'                => (string)(isset($data['authCode']) ? $data['authCode'] : (isset($data['eppCode']) ? $data['eppCode'] : '')),
+                'Status'                  => $this->normalizeDomainStatus($data['status'] ?? ''),
+                'DomainName'              => (string)($data['domainName'] ?? ($data['name'] ?? '')),
+                'AuthCode'                => (string)($data['authCode'] ?? ($data['eppCode'] ?? '')),
                 'LockStatus'              => !empty($data['lockStatus']) ? 'true' : 'false',
                 'PrivacyProtectionStatus' => !empty($data['privacyProtectionStatus']) ? 'true' : 'false',
                 'IsChildNameServer'       => !empty($data['hosts']) ? 'true' : 'false',
-                'Contacts'                => $this->parseContactIds(isset($data['contacts']) ? $data['contacts'] : []),
+                'Contacts'                => $this->parseContactIds($data['contacts'] ?? []),
                 'Dates'                   => [
-                    'Start'         => $this->formatApiDate(isset($data['startDate']) ? $data['startDate'] : null),
-                    'Expiration'    => $this->formatApiDate(isset($data['expirationDate']) ? $data['expirationDate'] : null),
+                    'Start'         => $this->formatApiDate($data['startDate'] ?? null),
+                    'Expiration'    => $this->formatApiDate($data['expirationDate'] ?? null),
                     // The register endpoint returns expirationDate but no
                     // remainingDay; derive it from expirationDate so callers
                     // still get a sane day count. getDetails (which does send
                     // remainingDay) keeps using the server value.
                     'RemainingDays' => isset($data['remainingDay'])
                         ? (int)$data['remainingDay']
-                        : $this->remainingDaysFromDate(isset($data['expirationDate']) ? $data['expirationDate'] : null)
+                        : $this->remainingDaysFromDate($data['expirationDate'] ?? null)
                 ],
                 'NameServers'             => isset($data['nameservers']) ? array_map('strval',
                     $data['nameservers']) : [],
@@ -2947,7 +2930,7 @@ class DNARest
                     // Legacy contract: ip returned as a string (the last IP)
                     $ips = array_map(function ($ip) {
                         return $ip['ipAddress'];
-                    }, isset($ns['ipAddresses']) ? $ns['ipAddresses'] : []);
+                    }, $ns['ipAddresses'] ?? []);
                     return [
                         'ns' => $ns['name'],
                         'ip' => !empty($ips) ? end($ips) : ''
@@ -2969,34 +2952,34 @@ class DNARest
             return [];
         }
         return [
-            'ID'         => isset($data['handle']) ? $data['handle'] : (isset($data['id']) ? $data['id'] : ''),
-            'Status'     => isset($data['status']) ? $data['status'] : 'Active',
-            'AuthCode'   => isset($data['authCode']) ? $data['authCode'] : '',
-            'FirstName'  => isset($data['firstName']) ? $data['firstName'] : '',
-            'LastName'   => isset($data['lastName']) ? $data['lastName'] : '',
-            'Company'    => isset($data['companyName']) ? $data['companyName'] : (isset($data['organizationName']) ? $data['organizationName'] : (isset($data['company']) ? $data['company'] : '')),
-            'EMail'      => isset($data['eMail']) ? $data['eMail'] : (isset($data['emailAddress']) ? $data['emailAddress'] : (isset($data['email']) ? $data['email'] : '')),
-            'Type'       => isset($data['type']) ? $data['type'] : '',
+            'ID'         => $data['handle'] ?? ($data['id'] ?? ''),
+            'Status'     => $data['status'] ?? 'Active',
+            'AuthCode'   => $data['authCode'] ?? '',
+            'FirstName'  => $data['firstName'] ?? '',
+            'LastName'   => $data['lastName'] ?? '',
+            'Company'    => $data['companyName'] ?? ($data['organizationName'] ?? ($data['company'] ?? '')),
+            'EMail'      => $data['eMail'] ?? ($data['emailAddress'] ?? ($data['email'] ?? '')),
+            'Type'       => $data['type'] ?? '',
             'Address'    => [
-                'Line1'   => isset($data['address']) ? $data['address'] : (isset($data['addressLine1']) ? $data['addressLine1'] : ''),
-                'Line2'   => isset($data['addressLine2']) ? $data['addressLine2'] : '',
-                'Line3'   => isset($data['addressLine3']) ? $data['addressLine3'] : '',
-                'State'   => isset($data['state']) ? $data['state'] : (isset($data['stateOrProvince']) ? $data['stateOrProvince'] : ''),
-                'City'    => isset($data['city']) ? $data['city'] : '',
-                'Country' => isset($data['country']) ? $data['country'] : (isset($data['countryCode']) ? $data['countryCode'] : ''),
-                'ZipCode' => isset($data['postalCode']) ? $data['postalCode'] : (isset($data['zipCode']) ? $data['zipCode'] : '')
+                'Line1'   => $data['address'] ?? ($data['addressLine1'] ?? ''),
+                'Line2'   => $data['addressLine2'] ?? '',
+                'Line3'   => $data['addressLine3'] ?? '',
+                'State'   => $data['state'] ?? ($data['stateOrProvince'] ?? ''),
+                'City'    => $data['city'] ?? '',
+                'Country' => $data['country'] ?? ($data['countryCode'] ?? ''),
+                'ZipCode' => $data['postalCode'] ?? ($data['zipCode'] ?? '')
             ],
             'Phone'      => [
                 'Phone' => [
-                    'Number'      => isset($data['phone']) ? $data['phone'] : (isset($data['phoneNumber']) ? $data['phoneNumber'] : ''),
-                    'CountryCode' => isset($data['phoneCountryCode']) ? $data['phoneCountryCode'] : ''
+                    'Number'      => $data['phone'] ?? ($data['phoneNumber'] ?? ''),
+                    'CountryCode' => $data['phoneCountryCode'] ?? ''
                 ],
                 'Fax'   => [
-                    'Number'      => isset($data['fax']) ? $data['fax'] : (isset($data['faxNumber']) ? $data['faxNumber'] : ''),
-                    'CountryCode' => isset($data['faxCountryCode']) ? $data['faxCountryCode'] : ''
+                    'Number'      => $data['fax'] ?? ($data['faxNumber'] ?? ''),
+                    'CountryCode' => $data['faxCountryCode'] ?? ''
                 ]
             ],
-            'Additional' => isset($data['additionalAttributes']) ? $data['additionalAttributes'] : []
+            'Additional' => $data['additionalAttributes'] ?? []
         ];
     }
 
@@ -3015,33 +2998,33 @@ class DNARest
             'Billing'        => 'Billing',
             'Registrant'     => 'Registrant'
         ];
-        $apiType = isset($typeMap[$type]) ? $typeMap[$type] : $type;
+        $apiType = $typeMap[$type] ?? $type;
 
         // Input hem flat (AddressLine1) hem nested (Address.Line1) olabilir
-        $address = isset($contact['AddressLine1']) ? $contact['AddressLine1'] : (isset($contact['Address']['Line1']) ? $contact['Address']['Line1'] : '');
-        if (!empty(isset($contact['AddressLine2']) ? $contact['AddressLine2'] : (isset($contact['Address']['Line2']) ? $contact['Address']['Line2'] : ''))) {
-            $address .= ' ' . (isset($contact['AddressLine2']) ? $contact['AddressLine2'] : (isset($contact['Address']['Line2']) ? $contact['Address']['Line2'] : ''));
+        $address = $contact['AddressLine1'] ?? ($contact['Address']['Line1'] ?? '');
+        if (!empty($contact['AddressLine2'] ?? ($contact['Address']['Line2'] ?? ''))) {
+            $address .= ' ' . ($contact['AddressLine2'] ?? ($contact['Address']['Line2'] ?? ''));
         }
 
-        $phone     = isset($contact['Phone']) ? $contact['Phone'] : (isset($contact['Phone']['Phone']['Number']) ? $contact['Phone']['Phone']['Number'] : '');
-        $phoneCc   = isset($contact['PhoneCountryCode']) ? $contact['PhoneCountryCode'] : (isset($contact['Phone']['Phone']['CountryCode']) ? $contact['Phone']['Phone']['CountryCode'] : '');
-        $fax       = isset($contact['Fax']) ? $contact['Fax'] : (isset($contact['Phone']['Fax']['Number']) ? $contact['Phone']['Fax']['Number'] : '');
-        $faxCc     = isset($contact['FaxCountryCode']) ? $contact['FaxCountryCode'] : (isset($contact['Phone']['Fax']['CountryCode']) ? $contact['Phone']['Fax']['CountryCode'] : '');
+        $phone     = $contact['Phone'] ?? ($contact['Phone']['Phone']['Number'] ?? '');
+        $phoneCc   = $contact['PhoneCountryCode'] ?? ($contact['Phone']['Phone']['CountryCode'] ?? '');
+        $fax       = $contact['Fax'] ?? ($contact['Phone']['Fax']['Number'] ?? '');
+        $faxCc     = $contact['FaxCountryCode'] ?? ($contact['Phone']['Fax']['CountryCode'] ?? '');
 
         // If it's an array, take it as a string (nested format)
-        if (is_array($phone)) { $phoneCc = isset($phone['Phone']['CountryCode']) ? $phone['Phone']['CountryCode'] : ''; $phone = isset($phone['Phone']['Number']) ? $phone['Phone']['Number'] : ''; }
-        if (is_array($fax)) { $faxCc = isset($fax['Fax']['CountryCode']) ? $fax['Fax']['CountryCode'] : ''; $fax = isset($fax['Fax']['Number']) ? $fax['Fax']['Number'] : ''; }
+        if (is_array($phone)) { $phoneCc = $phone['Phone']['CountryCode'] ?? ''; $phone = $phone['Phone']['Number'] ?? ''; }
+        if (is_array($fax)) { $faxCc = $fax['Fax']['CountryCode'] ?? ''; $fax = $fax['Fax']['Number'] ?? ''; }
 
         // Every required field the gateway checks is completed here, so both
         // the flat and the nested input shapes end up equally valid.
         $validated = $this->validateContact([
-            'FirstName'        => isset($contact['FirstName']) ? $contact['FirstName'] : '',
-            'LastName'         => isset($contact['LastName']) ? $contact['LastName'] : '',
+            'FirstName'        => $contact['FirstName'] ?? '',
+            'LastName'         => $contact['LastName'] ?? '',
             'AddressLine1'     => $address,
-            'City'             => isset($contact['City']) ? $contact['City'] : (isset($contact['Address']['City']) ? $contact['Address']['City'] : ''),
-            'State'            => isset($contact['State']) ? $contact['State'] : (isset($contact['Address']['State']) ? $contact['Address']['State'] : ''),
-            'Country'          => isset($contact['Country']) ? $contact['Country'] : (isset($contact['Address']['Country']) ? $contact['Address']['Country'] : ''),
-            'ZipCode'          => isset($contact['ZipCode']) ? $contact['ZipCode'] : (isset($contact['Address']['ZipCode']) ? $contact['Address']['ZipCode'] : ''),
+            'City'             => $contact['City'] ?? ($contact['Address']['City'] ?? ''),
+            'State'            => $contact['State'] ?? ($contact['Address']['State'] ?? ''),
+            'Country'          => $contact['Country'] ?? ($contact['Address']['Country'] ?? ''),
+            'ZipCode'          => $contact['ZipCode'] ?? ($contact['Address']['ZipCode'] ?? ''),
             'Phone'            => $phone,
             'PhoneCountryCode' => $phoneCc,
             'Fax'              => $fax,
@@ -3052,8 +3035,8 @@ class DNARest
             'contactType'      => $apiType,
             'firstName'        => $validated['FirstName'],
             'lastName'         => $validated['LastName'],
-            'companyName'      => isset($contact['Company']) ? $contact['Company'] : '',
-            'eMail'            => isset($contact['EMail']) ? $contact['EMail'] : '',
+            'companyName'      => $contact['Company'] ?? '',
+            'eMail'            => $contact['EMail'] ?? '',
             'address'          => $validated['AddressLine1'],
             'city'             => $validated['City'],
             'state'            => $validated['State'],
@@ -3066,7 +3049,7 @@ class DNARest
             // Required non-nullable bool in the gateway ContactLiteDto. The
             // backend's own example payload includes it; omitting causes
             // ModelState validation to reject the whole registration.
-            'isHidden'         => (bool)(isset($contact['IsHidden']) ? $contact['IsHidden'] : false),
+            'isHidden'         => (bool)($contact['IsHidden'] ?? false),
         ];
     }
 
@@ -3167,7 +3150,7 @@ class DNARest
      */
     public function isTrTLD($domain)
     {
-        return self::lower(substr($domain, -3)) === '.tr';
+        return strtolower(substr($domain, -3)) === '.tr';
     }
 
     /**
@@ -3196,8 +3179,8 @@ class DNARest
                     'AuthCodeIsValid'            => !empty($response['authCodeIsValid']),
                     'UserTransferRequired'       => !empty($response['userTransferRequired']),
                     'TransferLock'               => !empty($response['transferLock']),
-                    'Message'                    => (string)(isset($response['message']) ? $response['message'] : ''),
-                    'MessageKey'                 => (string)(isset($response['messageKey']) ? $response['messageKey'] : ''),
+                    'Message'                    => (string)($response['message'] ?? ''),
+                    'MessageKey'                 => (string)($response['messageKey'] ?? ''),
                     'Additional'                 => isset($response['additionalAttributes'])
                         ? (array)$response['additionalAttributes']
                         : [],
@@ -3206,8 +3189,8 @@ class DNARest
             if (!$available) {
                 $envelope['error'] = $this->setError(
                     'TRANSFER_NOT_AVAILABLE',
-                    isset($response['message']) ? $response['message'] : 'Domain is not transferable',
-                    isset($response['messageKey']) ? $response['messageKey'] : (isset($response['message']) ? $response['message'] : '')
+                    $response['message'] ?? 'Domain is not transferable',
+                    $response['messageKey'] ?? ($response['message'] ?? '')
                 );
             }
             return $envelope;
@@ -3215,7 +3198,7 @@ class DNARest
             return [
                 'result' => self::$RESULT_ERROR,
                 'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'CHECK_TRANSFER', $e->getMessage(),
-                    isset($this->lastParsedResponse['Details']) ? $this->lastParsedResponse['Details'] : (isset($this->lastResponse['raw_response']) ? $this->lastResponse['raw_response'] : $e->getMessage()))
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
             ];
         }
     }
@@ -3258,7 +3241,7 @@ class DNARest
             }
         }
         // No State default: a missing state falls back to the city below.
-        $contact["State"] = isset($contact["State"]) ? $contact["State"] : '';
+        $contact["State"] = $contact["State"] ?? '';
 
         // Names: strip what the gateway rejects, then fall back to the default
         // if nothing printable survived (e.g. a name that was only digits).
@@ -3305,7 +3288,7 @@ class DNARest
 
         // Fax is optional for the gateway — normalize it when present, but
         // never invent one, and never leave a country code on an empty number.
-        list($fax, $faxCc) = $this->normalizePhone(isset($contact["Fax"]) ? $contact["Fax"] : '', isset($contact["FaxCountryCode"]) ? $contact["FaxCountryCode"] : '');
+        list($fax, $faxCc) = $this->normalizePhone($contact["Fax"] ?? '', $contact["FaxCountryCode"] ?? '');
         $contact["Fax"]            = $fax;
         $contact["FaxCountryCode"] = $fax === '' ? '' : $faxCc;
 
