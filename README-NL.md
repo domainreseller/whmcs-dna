@@ -21,7 +21,7 @@
 ### Minimale vereisten
 
 - WHMCS 7.8 of hoger
-- PHP5.6 of hoger (Aanbevolen 8.1)
+- PHP7.4 of hoger (Aanbevolen 8.1)
 - Klant T.C. Aangepaste velden met identiteitsinformatie / BTW-nummer / Belastingkantoorinformatie. (Optioneel)
 
 ## Installatie

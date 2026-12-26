@@ -13,7 +13,7 @@
  * a Reseller ID (UUID) and an API Key.
  *
  * @package DomainNameApi
- * @version 4.0.14
+ * @version 4.0.15
  */
 
 namespace DomainNameApi;
@@ -28,7 +28,7 @@ class DomainNameAPI_PHPLibrary
      * The underlying API client
      * @var DNARest|null
      */
-    private $client = null;
+    private ?DNARest $client = null;
 
     /**
      * DomainNameAPI_PHPLibrary constructor.
@@ -325,7 +325,7 @@ class DomainNameAPI_PHPLibrary
      *
      * Example: $api->setClientInfo('wisecp', '2.0.20');
      */
-    public function setClientInfo($app, $version = '')
+    public function setClientInfo(string $app, string $version = '')
     {
         $this->client->setClientInfo($app, $version);
         return $this;
@@ -336,7 +336,7 @@ class DomainNameAPI_PHPLibrary
      *
      * @return array{app: string, version: string}
      */
-    public function getClientInfo()
+    public function getClientInfo(): array
     {
         return $this->client->getClientInfo();
     }
@@ -344,7 +344,7 @@ class DomainNameAPI_PHPLibrary
     /**
      * Turn TLS certificate verification for gateway calls on or off (on by default).
      */
-    public function setSslVerification($enabled)
+    public function setSslVerification(bool $enabled): void
     {
         $this->client->setSslVerification($enabled);
     }
