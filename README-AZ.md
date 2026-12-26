@@ -22,7 +22,7 @@
 ### Minimum Tələblər
 
 - WHMCS 7.8 və ya daha yüksək
-- PHP5.6 və ya daha yüksək (Tövsiyə olunan 8.1)
+- PHP7.4 və ya daha yüksək (Tövsiyə olunan 8.1)
 - Müştəri T.C. şəxsiyyət məlumatı / Vergi nömrəsi / Vergi idarəsi məlumatı əks etdirən Xüsusi Sahələr. (İsteğe bağlı)
 
 ## Quraşdırma

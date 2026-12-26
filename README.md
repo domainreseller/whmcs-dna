@@ -21,7 +21,7 @@
 ### Minimum Gereksinimler
 
 - WHMCS 7.8 veya daha yüksek
-- PHP5.6 veya daha yüksek (Önerilen 8.1)
+- PHP7.4 veya daha yüksek (Önerilen 8.1)
 - Kimlik bilgileri / Vergi Numarası / Vergi Dairesi bilgisi içeren Müşteri T.C. Özel Alanları (İsteğe bağlı)
 
 ## Kurulum

@@ -21,7 +21,7 @@
 ### Exigences minimales
 
 - WHMCS 7.8 ou version ultérieure
-- PHP5.6 ou version ultérieure (Recommandé 8.1)
+- PHP7.4 ou version ultérieure (Recommandé 8.1)
 - Champs personnalisés du client contenant des informations d'identité / Numéro de taxe / Informations sur le bureau des impôts. (Facultatif)
 
 ## Configuration

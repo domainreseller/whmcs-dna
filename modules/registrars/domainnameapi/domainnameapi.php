@@ -18,7 +18,7 @@ if (!defined("WHMCS")) {
 require_once __DIR__ . '/lib/Services/Language.php';
 new DomainNameApi\Services\Language();
 
-function domainnameapi_version()
+function domainnameapi_version(): string
 {
     return '4.0.13';
 }
@@ -67,7 +67,7 @@ function domainnameapi_getConfigArray($params) {
                      $errParts   = [];
                      if (!empty($err['Code']))    { $errParts[] = "Code: <b>{$err['Code']}</b>"; }
                      if (!empty($err['Message'])) { $errParts[] = "Message: <b>{$err['Message']}</b>"; }
-                     if (!empty($err['Details']) && $err['Details'] !== (isset($err['Message']) ? $err['Message'] : '')) {
+                     if (!empty($err['Details']) && $err['Details'] !== ($err['Message'] ?? '')) {
                          $errParts[] = "Details: {$err['Details']}";
                      }
                      if ($errParts) {
@@ -301,7 +301,7 @@ function domainnameapi_SaveRegistrarLock($params) {
     // registrar's current state and flipping it — as this did — turns the save
     // into a toggle: saving the form without changing the switch reverses the
     // lock, and a stale panel does the exact opposite of what was requested.
-    $wanted = strtolower(trim((string) (isset($params["lockenabled"]) ? $params["lockenabled"] : '')));
+    $wanted = strtolower(trim((string) ($params["lockenabled"] ?? '')));
     $lock   = ($wanted === 'locked' || $wanted === '1' || $wanted === 'true' || $wanted === 'on');
 
     $result = $lock
@@ -870,8 +870,8 @@ function domainnameapi_SaveDNS($params)
     $forward     = null;
     $unsupported = [];
     foreach ((array) $params["dnsrecords"] as $rec) {
-        $type = strtoupper(trim(isset($rec["type"]) ? $rec["type"] : ''));
-        $addr = trim(isset($rec["address"]) ? $rec["address"] : '');
+        $type = strtoupper(trim($rec["type"] ?? ''));
+        $addr = trim($rec["address"] ?? '');
         if ($type === '' || $addr === '') {
             continue;
         }
@@ -888,7 +888,7 @@ function domainnameapi_SaveDNS($params)
             continue;
         }
 
-        $host    = trim(isset($rec["hostname"]) ? $rec["hostname"] : '');
+        $host    = trim($rec["hostname"] ?? '');
         $host    = ($host === '@') ? '' : $host;
         $content = $addr;
         if ($type === 'MX' && isset($rec["priority"]) && $rec["priority"] !== '' && strtoupper($rec["priority"]) !== 'N/A') {
@@ -945,7 +945,7 @@ function domainnameapi_SaveDNS($params)
         // so a fixed default would silently reset it on every save.
         $ttl = isset($existing[$key]) && $existing[$key]['ttl'] > 0 ? $existing[$key]['ttl'] : 3600;
 
-        $contents = array_merge(isset($system[$key]) ? $system[$key] : [], $set['contents']);
+        $contents = array_merge($system[$key] ?? [], $set['contents']);
         $res      = $dna->SetResourceRecordSet($domain, $set['host'], $set['type'], $contents, $ttl, false);
         $touched  = true;
         if ($res["result"] != "OK") {
@@ -1042,8 +1042,8 @@ function domainnameapi_availability_rows($result) {
     }
 
     $error   = (is_array($result) && isset($result['error']) && is_array($result['error'])) ? $result['error'] : [];
-    $message = trim((string) (isset($error['Message']) ? $error['Message'] : ''));
-    $details = trim((string) (isset($error['Details']) ? $error['Details'] : ''));
+    $message = trim((string) ($error['Message'] ?? ''));
+    $details = trim((string) ($error['Details'] ?? ''));
     if ($details !== '' && $details !== $message) {
         $message = trim($message . ' - ' . $details, ' -');
     }
@@ -1721,20 +1721,20 @@ function domainnameapi_parse_contact($params) {
 function domainnameapi_parse_clientinfo($params) {
 
 
-    $firstname   = isset($params["First Name"]) ? $params["First Name"] : $params["firstname"];
-    $lastname    = isset($params["Last Name"]) ? $params["Last Name"] : $params["lastname"];
-    $compantname = isset($params["Company Name"]) ? $params["Company Name"] : $params["companyname"];
-    $email       = isset($params["Email"]) ? $params["Email"] : $params["email"];
-    $address1    = isset($params["Address 1"]) ? $params["Address 1"] : $params["address1"];
-    $address2    = isset($params["Address 2"]) ? $params["Address 2"] : $params["address2"];
-    $city        = isset($params["City"]) ? $params["City"] : $params["city"];
-    $country     = isset($params["Country"]) ? $params["Country"] : $params["countrycode"];
-    $fax         = isset($params["Fax"]) ? $params["Fax"] : $params["phonenumber"];
-    $faxcc       = isset($params["Fax Country Code"]) ? $params["Fax Country Code"] : $params["phonecc"];
-    $phonecc     = isset($params["Phone Country Code"]) ? $params["Phone Country Code"] : $params["phonecc"];
-    $phone       = isset($params["Phone"]) ? $params["Phone"] : $params["phonenumber"];
-    $postcode    = isset($params["ZIP Code"]) ? $params["ZIP Code"] : $params["postcode"];
-    $state       = isset($params["State"]) ? $params["State"] : $params["state"];
+    $firstname   = $params["First Name"] ?? $params["firstname"];
+    $lastname    = $params["Last Name"] ?? $params["lastname"];
+    $compantname = $params["Company Name"] ?? $params["companyname"];
+    $email       = $params["Email"] ?? $params["email"];
+    $address1    = $params["Address 1"] ?? $params["address1"];
+    $address2    = $params["Address 2"] ?? $params["address2"];
+    $city        = $params["City"] ?? $params["city"];
+    $country     = $params["Country"] ?? $params["countrycode"];
+    $fax         = $params["Fax"] ?? $params["phonenumber"];
+    $faxcc       = $params["Fax Country Code"] ?? $params["phonecc"];
+    $phonecc     = $params["Phone Country Code"] ?? $params["phonecc"];
+    $phone       = $params["Phone"] ?? $params["phonenumber"];
+    $postcode    = $params["ZIP Code"] ?? $params["postcode"];
+    $state       = $params["State"] ?? $params["state"];
 
 
 
@@ -1923,7 +1923,7 @@ function domainnameapi_openai_suggestions($searchTerm, $locale, $apiKey) {
             }
 
             $decoded = json_decode($response, true);
-            $content = isset($decoded['choices'][0]['message']['content']) ? $decoded['choices'][0]['message']['content'] : '';
+            $content = $decoded['choices'][0]['message']['content'] ?? '';
 
             $suggestions = json_decode(trim($content), true);
 
