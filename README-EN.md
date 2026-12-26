@@ -21,7 +21,7 @@
 ### Minimum Requirements
 
 - WHMCS 7.8 or higher 
-- PHP7.4 or higher (Recommended 8.1) 
+- PHP5.6 or higher (Recommended 8.1) 
 - Customer T.C. Customfields containing identity information / Tax Number / Tax Office information. (Optional)
 
 ## Setup 

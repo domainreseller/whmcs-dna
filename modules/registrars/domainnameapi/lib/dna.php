@@ -28,7 +28,7 @@ class DomainNameAPI_PHPLibrary
      * The underlying API client
      * @var DNARest|null
      */
-    private ?DNARest $client = null;
+    private $client = null;
 
     /**
      * DomainNameAPI_PHPLibrary constructor.
@@ -325,7 +325,7 @@ class DomainNameAPI_PHPLibrary
      *
      * Example: $api->setClientInfo('wisecp', '2.0.20');
      */
-    public function setClientInfo(string $app, string $version = '')
+    public function setClientInfo($app, $version = '')
     {
         $this->client->setClientInfo($app, $version);
         return $this;
@@ -336,7 +336,7 @@ class DomainNameAPI_PHPLibrary
      *
      * @return array{app: string, version: string}
      */
-    public function getClientInfo(): array
+    public function getClientInfo()
     {
         return $this->client->getClientInfo();
     }
@@ -344,7 +344,7 @@ class DomainNameAPI_PHPLibrary
     /**
      * Turn TLS certificate verification for gateway calls on or off (on by default).
      */
-    public function setSslVerification(bool $enabled): void
+    public function setSslVerification($enabled)
     {
         $this->client->setSslVerification($enabled);
     }

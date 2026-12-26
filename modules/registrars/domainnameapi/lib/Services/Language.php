@@ -19,7 +19,7 @@ class Language
         }
     }
 
-    private function getTranslationFile(): array
+    private function getTranslationFile()
     {
         $_LANG = [];
 
