@@ -16,7 +16,7 @@ class DNARest
     /**
      * Version of the library
      */
-    public static $VERSION = '4.0.15';
+    public static $VERSION = '4.0.16';
 
     public static $RESULT_OK      = 'OK';
     public static $RESULT_ERROR   = 'ERROR';
@@ -952,6 +952,68 @@ class DNARest
     }
 
     /**
+     * Balance movements of your account, newest first.
+     * @param int $count Number of records per page
+     * @param int $page  Page number, 0-based
+     * @return array data.Transactions holds Date, Description, Amount (negative
+     *               when the balance went down), Currency, OldBalance, Balance,
+     *               TraceId and the API's numeric Type, Status and ProductType
+     */
+    public function getTransactions($count = 20, $page = 0)
+    {
+        $count  = max(1, (int) $count);
+        $params = ['MaxResultCount' => $count, 'SkipCount' => max(0, (int) $page) * $count];
+
+        try {
+            try {
+                $response = $this->request('GET', 'deposit/transactions', $params + ['Sorting' => 'creationTime DESC']);
+            } catch (Exception $e) {
+                // The API lists no accepted sort values; fall back to its own order.
+                if (stripos($e->getMessage(), 'sorting') === false) {
+                    throw $e;
+                }
+                $response = $this->request('GET', 'deposit/transactions', $params);
+            }
+
+            $transactions = [];
+            foreach (($response['items'] ?? []) as $item) {
+                $old    = (float) ($item['oldBalance'] ?? 0);
+                $new    = (float) ($item['balance'] ?? 0);
+                $amount = abs((float) ($item['amount'] ?? 0));
+                // The API often leaves amount at 0; the two balances still tell it.
+                if ($amount == 0) {
+                    $amount = abs($new - $old);
+                }
+
+                $transactions[] = [
+                    'Date'        => $this->formatApiDate($item['creationTime'] ?? null),
+                    'Description' => (string) ($item['description'] ?? ''),
+                    'Amount'      => number_format($new < $old ? -$amount : $amount, 2, '.', ''),
+                    'Currency'    => (string) ($item['amountCurrency'] ?? ''),
+                    'OldBalance'  => number_format($old, 2, '.', ''),
+                    'Balance'     => number_format($new, 2, '.', ''),
+                    'TraceId'     => (string) ($item['traceId'] ?? ''),
+                    'Type'        => (int) ($item['type'] ?? 0),
+                    'Status'      => (int) ($item['status'] ?? 0),
+                    'ProductType' => (int) ($item['productType'] ?? 0),
+                ];
+            }
+
+            return [
+                'result'     => self::$RESULT_OK,
+                'data'       => ['Transactions' => $transactions],
+                'TotalCount' => (int) ($response['totalCount'] ?? 0),
+            ];
+        } catch (Exception $e) {
+            return [
+                'result' => self::$RESULT_ERROR,
+                'error'  => $this->setError($this->formatErrorCode($e->getCode()) ?: 'TRANSACTIONS', $e->getMessage(),
+                    $this->lastParsedResponse['Details'] ?? ($this->lastResponse['raw_response'] ?? $e->getMessage()))
+            ];
+        }
+    }
+
+    /**
      * Checks availability of domain names with given extensions
      * @param array $domains
      * @param array $extensions
@@ -1039,7 +1101,9 @@ class DNARest
                 $pageSize = (int) ($extra_parameters['PageSize'] ?? 200);
                 $extra_parameters['SkipCount'] = (int) $extra_parameters['PageNumber'] * $pageSize;
             }
-            if (isset($extra_parameters['OrderColumn'])) {
+            // The endpoint answers 400 "incorrect sorting value" to Id, which
+            // several modules send; its default order is used instead.
+            if (isset($extra_parameters['OrderColumn']) && strcasecmp(trim((string) $extra_parameters['OrderColumn']), 'Id') !== 0) {
                 $direction = strtoupper((string) ($extra_parameters['OrderDirection'] ?? 'ASC')) === 'DESC' ? 'DESC' : 'ASC';
                 $extra_parameters['Sorting'] = $extra_parameters['OrderColumn'] . ' ' . $direction;
             }

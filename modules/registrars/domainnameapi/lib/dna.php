@@ -13,7 +13,7 @@
  * a Reseller ID (UUID) and an API Key.
  *
  * @package DomainNameApi
- * @version 4.0.15
+ * @version 4.0.16
  */
 
 namespace DomainNameApi;
@@ -132,6 +132,11 @@ class DomainNameAPI_PHPLibrary
      * @see DNARest::getCurrentBalance()
      */
     public function getCurrentBalance($currencyId = 'USD') { return $this->client->getCurrentBalance($currencyId); }
+
+    /**
+     * @see DNARest::getTransactions()
+     */
+    public function getTransactions($count = 20, $page = 0) { return $this->client->getTransactions($count, $page); }
 
     /**
      * @see DNARest::checkAvailability()
